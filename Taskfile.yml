@@ -1,0 +1,15 @@
+version: '3'
+
+tasks:
+  build:
+    desc: Build the stdio server and login CLI
+    cmds:
+      - go build -o bin/testy-mcp-server ./cmd/testy-mcp-server
+  test:
+    desc: Run unit tests
+    cmds:
+      - go test ./...
+  e2e:
+    desc: Exercise the built server against an isolated TestY 2.2.1 instance
+    cmds:
+      - bash scripts/e2e.sh
