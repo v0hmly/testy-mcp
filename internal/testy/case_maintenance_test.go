@@ -3,11 +3,41 @@ package testy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
+
+func TestWaitingCaseUpdateCanBeCancelledBeforeItReads(t *testing.T) {
+	client := New("http://test.invalid", "")
+	reading, release := make(chan struct{}), make(chan struct{})
+	var reads atomic.Int32
+	client.http.Transport = maintenanceTransport(func(request *http.Request) (*http.Response, error) {
+		if reads.Add(1) == 1 {
+			close(reading)
+			<-release
+		}
+		return nil, errors.New("fixture read stopped")
+	})
+	name := "Updated"
+	args := UpdateCaseInput{CaseID: 1, Name: &name}
+	done := make(chan error, 1)
+	go func() {
+		_, err := client.UpdateCase(t.Context(), args)
+		done <- err
+	}()
+	<-reading
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := client.UpdateCase(ctx, args)
+	close(release)
+	if firstErr := <-done; firstErr == nil || !errors.Is(err, context.Canceled) || reads.Load() != 1 {
+		t.Fatalf("unexpected concurrent reads=%d first=%v waiting=%v", reads.Load(), firstErr, err)
+	}
+}
 
 type maintenanceTransport func(*http.Request) (*http.Response, error)
 

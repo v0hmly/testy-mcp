@@ -17,16 +17,20 @@ import (
 )
 
 type Client struct {
-	baseURL string
-	token   string
-	http    *http.Client
+	baseURL   string
+	token     string
+	http      *http.Client
+	caseWrite chan struct{}
 }
 
 func New(baseURL, token string) *Client {
-	return &Client{baseURL: strings.TrimRight(baseURL, "/"), token: token, http: &http.Client{
-		Timeout:       30 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}
+	return &Client{
+		baseURL: strings.TrimRight(baseURL, "/"), token: token, caseWrite: make(chan struct{}, 1),
+		http: &http.Client{
+			Timeout:       30 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}
 }
 
 type Step struct {
@@ -128,10 +132,10 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 		return errors.New("could not reach TestY; check the configured address and network")
 	}
 	defer resp.Body.Close()
-	if method == http.MethodPut && (resp.StatusCode >= 500 || resp.StatusCode >= 200 && resp.StatusCode < 300 && resp.StatusCode != http.StatusOK) {
-		return fmt.Errorf("TestY returned HTTP %d during update; read the case and its history before retrying", resp.StatusCode)
-	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if method == http.MethodPut && resp.StatusCode >= 500 {
+			return fmt.Errorf("TestY returned HTTP %d during update; read the case and its history before retrying", resp.StatusCode)
+		}
 		if method == http.MethodPost && resp.StatusCode >= 500 {
 			return fmt.Errorf("TestY returned HTTP %d during creation; check the suite before retrying", resp.StatusCode)
 		}
@@ -139,6 +143,9 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 	}
 	if method == http.MethodPost && resp.StatusCode != http.StatusCreated {
 		return fmt.Errorf("TestY returned HTTP %d instead of confirming creation (201); check the suite before retrying", resp.StatusCode)
+	}
+	if method == http.MethodPut && resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("TestY did not return the updated case (HTTP %d); read the case before retrying", resp.StatusCode)
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
 		if method == http.MethodPut {

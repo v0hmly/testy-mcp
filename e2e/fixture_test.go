@@ -213,7 +213,7 @@ func (f *fixture) checkSchema(t *testing.T) {
 		t.Fatalf("unexpected schema version %q", schema.Swagger)
 	}
 	for _, op := range []struct{ path, method string }{
-		{"/api/v2/cases/{id}/", "get"}, {"/api/v2/cases/{id}/", "put"}, {"/api/v2/cases/{id}/history/", "get"},
+		{"/api/v2/cases/{id}/", "get"}, {"/api/v2/cases/{id}/", "put"}, {"/api/v2/cases/{history_id}/history/", "get"},
 		{"/api/v2/cases/", "get"}, {"/api/v2/cases/", "post"}, {"/api/v2/projects/", "get"},
 		{"/api/v2/suites/{id}/", "get"}, {"/api/v2/suites/", "get"}, {"/api/v2/custom-attributes/", "get"},
 		{"/api/v2/testplans/", "get"}, {"/api/v2/testplans/{id}/", "get"}, {"/api/v2/testplans/{id}/tests/", "get"},

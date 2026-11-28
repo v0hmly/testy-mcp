@@ -116,6 +116,14 @@ func (c *Client) UpdateCase(ctx context.Context, in UpdateCaseInput) (Case, erro
 			return Case{}, errors.New("new steps require name and scenario")
 		}
 	}
+	// TestY requires a read followed by a full PUT. Serialize those pairs
+	// within this stdio server so parallel tool calls preserve each other's edits.
+	select {
+	case c.caseWrite <- struct{}{}:
+		defer func() { <-c.caseWrite }()
+	case <-ctx.Done():
+		return Case{}, ctx.Err()
+	}
 	path := fmt.Sprintf("cases/%d/", in.CaseID)
 	var original caseUpdateSnapshot
 	if err := c.request(ctx, http.MethodGet, path, nil, nil, &original); err != nil {
