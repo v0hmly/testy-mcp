@@ -125,7 +125,9 @@ func (f *fixture) assign(t *testing.T, user, project, role int) {
 
 func (f *fixture) cli(t *testing.T, dir, password string, success bool, args ...string) string {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), f.binary, args...)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, f.binary, args...)
 	cmd.Env = append(os.Environ(), "TESTY_CONFIG_DIR="+dir)
 	if password != "" {
 		cmd.Stdin = strings.NewReader(password + "\n")
@@ -138,7 +140,10 @@ func (f *fixture) cli(t *testing.T, dir, password string, success bool, args ...
 		t.Fatal("CLI printed admin token")
 	}
 	if success != (err == nil) {
-		t.Fatalf("CLI %s: %v (%s)", args[0], err, output)
+		t.Fatalf("CLI %v: %v (%s)", args, err, output)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("CLI did not exit before timeout")
 	}
 	return string(output)
 }

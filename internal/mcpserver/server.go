@@ -21,5 +21,6 @@ func New(api *testy.Client) *mcp.Server {
 		return nil, result, err
 	})
 	addSearch(server, api)
+	addCreate(server, api)
 	return server
 }

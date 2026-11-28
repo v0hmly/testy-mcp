@@ -30,6 +30,7 @@ def failure_details($test):
     go_test_exit: $exit,
     package_pass: (events("pass") | any(.Test == null)),
     expected_test_pass: (events("pass") | any(.Test == $test)),
+    passed_scenarios: [events("pass")[] | .Test | select(. != null and . != $test) | safe_test],
     skipped: (events("skip") | length),
     failed: (events("fail") | length),
     failures: [

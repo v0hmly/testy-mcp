@@ -91,6 +91,8 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 	req.Header.Set("Authorization", "Token "+c.token)
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
+		// A non-idempotent create has a single attempt, including on a reused connection.
+		req.GetBody = nil
 		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := c.http.Do(req)
@@ -105,7 +107,13 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if method == http.MethodPost && resp.StatusCode >= 500 {
+			return fmt.Errorf("TestY returned HTTP %d during creation; check the suite before retrying", resp.StatusCode)
+		}
 		return apiError(resp)
+	}
+	if method == http.MethodPost && resp.StatusCode != http.StatusCreated {
+		return fmt.Errorf("TestY returned HTTP %d instead of confirming creation (201); check the suite before retrying", resp.StatusCode)
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
 		if method == http.MethodPost {
@@ -133,6 +141,18 @@ func apiError(resp *http.Response) error {
 		keys := make([]string, 0, len(fields))
 		for k := range fields {
 			keys = append(keys, k)
+		}
+		for _, field := range []string{"errors", "non_field_errors"} {
+			var messages []string
+			_ = json.Unmarshal(fields[field], &messages)
+			for _, msg := range messages {
+				// TestY reports its required custom field names under a generic error key.
+				for _, prefix := range []string{"Missing following required attributes:", "Found empty required attributes:"} {
+					if names, ok := strings.CutPrefix(msg, prefix); ok {
+						keys = append(keys, "attributes "+strings.TrimSpace(names))
+					}
+				}
+			}
 		}
 		sort.Strings(keys)
 		return fmt.Errorf("TestY rejected the request (400), validation fields: %s", strings.Join(keys, ", "))

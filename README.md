@@ -30,7 +30,26 @@ go build -o ./bin/testy-mcp-server ./cmd/testy-mcp-server
 
 ## Инструменты
 
-`get_test_case` принимает `case_id` и возвращает кейс с идентификаторами проекта и набора, подготовкой и завершением. Для текстового кейса используются поля `scenario` и `expected`. Для пошагового — `steps`, упорядоченные по `sort_order`.
+| Инструмент | Пример аргументов | Результат |
+|---|---|---|
+| `search_test_cases` | `{"project_id":7,"query":"backup","page_size":25}` | Поиск по части имени без учёта регистра внутри проекта. Каждый элемент `results` содержит `id`, `name` и `suite_id`. Для следующей страницы передайте `next_page` как `page`. Значение `null` означает конец выдачи. Максимальный размер страницы — 100 |
+| `get_test_case` | `{"case_id":42}` | Кейс с проектом, набором, подготовкой и завершением. Текстовый сценарий возвращается в `scenario` и `expected`, пошаговый — в `steps` по порядку `sort_order` |
+| `create_test_case` | `{"suite_id":3,"name":"Backup","scenario":"Create a snapshot","expected":"Snapshot exists"}` | Созданный кейс с `id`, `name`, `project_id`, `suite_id` и `is_steps`. Проект определяется по набору |
+
+Для пошагового кейса передайте непустой массив `steps`. Каждый шаг принимает `name`, `scenario` и необязательный `expected`. Порядок элементов задаёт порядок выполнения.
+
+```json
+{
+  "suite_id": 3,
+  "name": "Restore backup",
+  "steps": [
+    {"name": "Restore", "scenario": "Select a snapshot", "expected": "Restore completes"},
+    {"name": "Inspect", "scenario": "Open a restored record", "expected": "Original value"}
+  ]
+}
+```
+
+Оба формата принимают `setup`, `teardown` и JSON-объект `attributes` с пользовательскими полями TestY. В закрытом проекте для чтения нужно право `view_project`, для создания дополнительно нужно `add_testcase`. Если связь оборвалась после отправки запроса на создание, проверьте набор перед повтором.
 
 ## Проверки
 
@@ -41,6 +60,6 @@ go test ./...
 task e2e
 ```
 
-Для `task e2e` нужны Task v3, работающий Docker с Compose v2 или новее и доступ к источникам зависимостей. Один запуск создаёт отдельный Compose-проект с backend TestY, PostgreSQL, PgBouncer и Redis. Временный Linux-контейнер собирает сервер и запускает MCP-клиент с изолированным Secret Service. Данные и учётные записи создаются заново. GitHub Actions запускает ту же команду.
+Для `task e2e` нужны Task v3, работающий Docker с Compose v2 или новее и доступ к источникам зависимостей. Один запуск создаёт отдельный Compose-проект с backend TestY, PostgreSQL, PgBouncer и Redis. Временный Linux-контейнер собирает сервер и запускает MCP-клиент с изолированным Secret Service. Тест создаёт учётные записи и контрольные данные, проверяет все три инструмента по stdio и читает созданные кейсы отдельным REST-клиентом. GitHub Actions запускает ту же команду. При сбое смотрите отчёт в `artifacts/e2e/` или артефакт `testy-e2e-diagnostics` в CI.
 
 Проверяемый релиз TestY — [2.2.1, commit b7dd0ee](https://gitlab-pub.yadro.com/testy/testy/-/commit/b7dd0ee551cbdda47c2644071ed005e476e1d551). Схема именно API v2 доступна по `/api/v2/swagger/?format=openapi` с заголовком `Accept: application/openapi+json`. В браузере откройте `/api/v2/swagger/`. MCP-сервер использует [официальный Go SDK v1.8.0](https://github.com/modelcontextprotocol/go-sdk/tree/v1.8.0).
