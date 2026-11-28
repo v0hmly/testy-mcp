@@ -7,5 +7,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY run-tests.sh /usr/local/bin/run-tests
+COPY test-summary.jq /usr/local/share/test-summary.jq
 WORKDIR /workspace
 ENTRYPOINT ["dbus-run-session", "--", "/bin/sh", "/usr/local/bin/run-tests"]

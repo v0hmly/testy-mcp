@@ -13,7 +13,7 @@ func TestCaseReadsStepsFromTestY(t *testing.T) {
 			t.Errorf("unexpected request to %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":42,"name":"Restore","suite":5,"project":7,"is_steps":true,"steps":[{"id":9,"name":"Verify","scenario":"Open record","expected":"Restored","sort_order":2},{"id":8,"name":"Start","scenario":"Restore","expected":"Finished","sort_order":1}]}`))
+		_, _ = w.Write([]byte(`{"id":42,"name":"Restore","suite":{"id":5,"name":"Root"},"project":7,"is_steps":true,"steps":[{"id":9,"name":"Verify","scenario":"Open record","expected":"Restored","sort_order":2},{"id":8,"name":"Start","scenario":"Restore","expected":"Finished","sort_order":1}]}`))
 	}))
 	defer api.Close()
 	c := New(api.URL, "sample")

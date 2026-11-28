@@ -51,14 +51,19 @@ type Case struct {
 }
 
 func (c *Client) GetCase(ctx context.Context, id int) (Case, error) {
-	var result Case
 	if id <= 0 {
-		return result, errors.New("case_id must be positive")
+		return Case{}, errors.New("case_id must be positive")
 	}
-	err := c.request(ctx, http.MethodGet, "cases/"+strconv.Itoa(id)+"/", nil, nil, &result)
+	var detail struct {
+		Case
+		Suite struct{ ID int } `json:"suite"`
+	}
+	err := c.request(ctx, http.MethodGet, "cases/"+strconv.Itoa(id)+"/", nil, nil, &detail)
 	if err != nil {
 		return Case{}, err
 	}
+	result := detail.Case
+	result.SuiteID = detail.Suite.ID
 	sort.SliceStable(result.Steps, func(i, j int) bool { return result.Steps[i].SortOrder < result.Steps[j].SortOrder })
 	if result.Steps == nil {
 		result.Steps = []Step{}

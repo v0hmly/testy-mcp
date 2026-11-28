@@ -14,24 +14,16 @@ test "$(secret-tool lookup testy-e2e readiness)" = ready
 secret-tool clear testy-e2e readiness
 
 go build -buildvcs=false -o "$TESTY_E2E_BINARY" ./cmd/testy-mcp-server
-package=$(go list -tags=e2e ./e2e)
+package="$(go list -m)/e2e"
 test_name=TestTestYOverStdio
 results="$workspace/test-events.json"
 status=0
 go test -json -count=1 -tags=e2e -v ./e2e >"$results" 2>"$workspace/test-stderr" || status=$?
 
-# Test output and stderr can contain request data. Report only event counts
-# for the expected test and package, and discard the raw files with the container.
-jq --slurp --arg package "$package" --arg test "$test_name" --argjson exit "$status" '
-    def events($action): map(select(.Action == $action and .Package == $package));
-    {
-        go_test_exit: $exit,
-        package_pass: (events("pass") | any(.Test == null)),
-        expected_test_pass: (events("pass") | any(.Test == $test)),
-        skipped: (events("skip") | length),
-        failed: (events("fail") | length)
-    }
-' "$results" > /reports/test-summary.json
+# Restrict the report to assertion locations and allowlisted HTTP failures.
+# Discard raw output and stderr with the container.
+jq --slurp --arg package "$package" --arg test "$test_name" --argjson exit "$status" \
+    -f /usr/local/share/test-summary.jq "$results" > /reports/test-summary.json
 cat /reports/test-summary.json
 
 if ! jq -e '

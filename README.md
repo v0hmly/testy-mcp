@@ -43,4 +43,4 @@ task e2e
 
 Для `task e2e` нужны Task v3, работающий Docker с Compose v2 или новее и доступ к источникам зависимостей. Один запуск создаёт отдельный Compose-проект с backend TestY, PostgreSQL, PgBouncer и Redis. Временный Linux-контейнер собирает сервер и запускает MCP-клиент с изолированным Secret Service. Данные и учётные записи создаются заново. GitHub Actions запускает ту же команду.
 
-Проверяемый релиз TestY — [2.2.1, commit b7dd0ee](https://gitlab-pub.yadro.com/testy/testy/-/commit/b7dd0ee551cbdda47c2644071ed005e476e1d551). На запущенном TestY доступны схема `/swagger.json` и интерфейс `/api/v2/swagger/`. MCP-сервер использует [официальный Go SDK v1.8.0](https://github.com/modelcontextprotocol/go-sdk/tree/v1.8.0).
+Проверяемый релиз TestY — [2.2.1, commit b7dd0ee](https://gitlab-pub.yadro.com/testy/testy/-/commit/b7dd0ee551cbdda47c2644071ed005e476e1d551). Схема именно API v2 доступна по `/api/v2/swagger/?format=openapi` с заголовком `Accept: application/openapi+json`. В браузере откройте `/api/v2/swagger/`. MCP-сервер использует [официальный Go SDK v1.8.0](https://github.com/modelcontextprotocol/go-sdk/tree/v1.8.0).

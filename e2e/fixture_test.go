@@ -60,6 +60,9 @@ func (f *fixture) api(t *testing.T, method, path string, in, out any) {
 		t.Fatal("invalid fixture request")
 	}
 	req.Header.Set("Accept", "application/json")
+	if path == schemaPath {
+		req.Header.Set("Accept", "application/openapi+json")
+	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -192,13 +195,15 @@ func toolText(r *mcp.CallToolResult) string {
 	return strings.Join(lines, "\n")
 }
 
+const schemaPath = "/api/v2/swagger/?format=openapi"
+
 func (f *fixture) checkSchema(t *testing.T) {
 	t.Helper()
 	var schema struct {
 		Swagger, BasePath string
 		Paths             map[string]map[string]json.RawMessage
 	}
-	f.api(t, "GET", "/swagger.json", nil, &schema)
+	f.api(t, "GET", schemaPath, nil, &schema)
 	if schema.Swagger != "2.0" {
 		t.Fatalf("unexpected schema version %q", schema.Swagger)
 	}
