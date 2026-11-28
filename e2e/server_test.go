@@ -31,8 +31,10 @@ func TestTestYOverStdio(t *testing.T) {
 	for _, tool := range list.Tools {
 		names[tool.Name] = true
 	}
-	if !names["get_test_case"] {
-		t.Fatal("missing get_test_case in tools/list")
+	for _, name := range []string{"get_test_case", "search_test_cases"} {
+		if !names[name] {
+			t.Fatalf("missing %s in tools/list", name)
+		}
 	}
 	t.Run("read known steps", func(t *testing.T) {
 		var result struct {
@@ -54,4 +56,5 @@ func TestTestYOverStdio(t *testing.T) {
 			t.Fatalf("unexpected steps %+v", result.Steps)
 		}
 	})
+	t.Run("search within a project", func(t *testing.T) { testSearch(t, f, s, project, suite, id, user) })
 }

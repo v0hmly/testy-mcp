@@ -20,5 +20,6 @@ func New(api *testy.Client) *mcp.Server {
 		result, err := api.GetCase(ctx, args.CaseID)
 		return nil, result, err
 	})
+	addSearch(server, api)
 	return server
 }
