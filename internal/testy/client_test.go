@@ -2,6 +2,7 @@ package testy
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -30,5 +31,20 @@ func TestCaseRejectsEmptyUpstreamDetail(t *testing.T) {
 	defer api.Close()
 	if _, err := New(api.URL, "sample").GetCase(t.Context(), 42); err == nil {
 		t.Fatal("empty upstream data was reported as a case")
+	}
+}
+
+func TestRedirectAfterWriteIsUnconfirmed(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Error("automatically followed write redirect")
+		}
+		w.Header().Set("Location", "/written")
+		w.WriteHeader(http.StatusSeeOther)
+	}))
+	defer api.Close()
+	err := New(api.URL, "sample").request(t.Context(), http.MethodPost, "results/", nil, struct{}{}, nil)
+	if !errors.Is(err, errWriteUnconfirmed) {
+		t.Fatalf("expected uncertain write on redirect: %v", err)
 	}
 }
