@@ -22,3 +22,13 @@ func TestCaseReadsStepsFromTestY(t *testing.T) {
 		t.Fatalf("get case: %+v, %v", got, err)
 	}
 }
+
+func TestCaseRejectsEmptyUpstreamDetail(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("null"))
+	}))
+	defer api.Close()
+	if _, err := New(api.URL, "sample").GetCase(t.Context(), 42); err == nil {
+		t.Fatal("empty upstream data was reported as a case")
+	}
+}

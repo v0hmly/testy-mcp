@@ -2,7 +2,7 @@ def events($action): map(select(.Action == $action and .Package == $package));
 
 def safe_test:
     if . == null then null
-    elif test("^TestTestYOverStdio(/[a-zA-Z][a-zA-Z0-9_-]{0,63})*$") then
+    elif test("^TestTestYOverStdio(/[a-zA-Z][a-zA-Z0-9_+-]{0,63})*$") then
         gsub("[a-fA-F0-9]{20,}"; "[redacted]")
     else "[other test]"
     end;

@@ -164,3 +164,23 @@ func TestConfigDirectoriesIsolateStoredSessions(t *testing.T) {
 		t.Fatal("old token remained active at a different address")
 	}
 }
+
+func TestInitPreservesEncodedPathSeparator(t *testing.T) {
+	t.Setenv("TESTY_CONFIG_DIR", t.TempDir())
+	if err := Init("https://example.test/test%2F/"); err != nil {
+		t.Fatal(err)
+	}
+	var stored struct {
+		BaseURL string `json:"base_url"`
+	}
+	data, err := os.ReadFile(filepath.Join(os.Getenv("TESTY_CONFIG_DIR"), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored.BaseURL != "https://example.test/test%2F" {
+		t.Fatalf("unexpected normalized base URL %q", stored.BaseURL)
+	}
+}

@@ -57,6 +57,7 @@ func TestTestYOverStdio(t *testing.T) {
 		}
 	})
 	t.Run("search within a project", func(t *testing.T) { testSearch(t, f, s, project, suite, id, user) })
+	t.Run("interactive login", func(t *testing.T) { testInteractiveLogin(t, f, "case-author", password) })
 	t.Run("create text and step cases", func(t *testing.T) { testCreate(t, f, s, project, suite) })
 	t.Run("session and project permissions", func(t *testing.T) { testAccess(t, f, s, project, suite, id) })
 }

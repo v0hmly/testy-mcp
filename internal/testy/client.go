@@ -64,6 +64,9 @@ func (c *Client) GetCase(ctx context.Context, id int) (Case, error) {
 	}
 	result := detail.Case
 	result.SuiteID = detail.Suite.ID
+	if result.ID != id || result.ProjectID <= 0 || result.SuiteID <= 0 {
+		return Case{}, errors.New("TestY returned invalid case, project, or suite identifiers")
+	}
 	sort.SliceStable(result.Steps, func(i, j int) bool { return result.Steps[i].SortOrder < result.Steps[j].SortOrder })
 	if result.Steps == nil {
 		result.Steps = []Step{}

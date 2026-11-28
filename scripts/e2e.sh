@@ -3,8 +3,6 @@ set +x
 set -eu
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-docker compose version >/dev/null
-docker info --format '{{.ServerVersion}}' >/dev/null
 
 random_hex() {
     od -An -N24 -tx1 /dev/urandom | tr -d ' \n'
@@ -17,7 +15,7 @@ export E2E_DB_PASSWORD="$(random_hex)"
 export E2E_DJANGO_SECRET="$(random_hex)"
 E2E_REPORT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/testy-e2e.XXXXXXXX")
 export E2E_REPORT_DIR
-stage=build
+stage=preflight
 
 compose() {
     docker compose --env-file /dev/null --project-name "$project" --file "$root/e2e/infra/compose.yaml" --profile e2e "$@"
@@ -26,10 +24,10 @@ compose() {
 cleanup() {
     status=$?
     trap - EXIT HUP INT TERM
-    if [ "$status" -ne 0 ]; then
+    if [ "$stage" != preflight ] && [ "$status" -ne 0 ]; then
         compose ps --all > "$E2E_REPORT_DIR/compose-ps.txt" || true
     fi
-    if ! compose down --volumes --remove-orphans --rmi local; then
+    if [ "$stage" != preflight ] && ! compose down --volumes --remove-orphans --rmi local; then
         echo "Could not remove the E2E project $project" >&2
         if [ "$status" -eq 0 ]; then
             status=1
@@ -58,6 +56,9 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+docker compose version >/dev/null
+docker info --format '{{.ServerVersion}}' >/dev/null
+stage=build
 compose build
 stage=startup
 compose up --no-build --detach --wait --wait-timeout 240 testy

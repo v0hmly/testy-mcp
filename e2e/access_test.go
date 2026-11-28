@@ -60,6 +60,7 @@ func testAccess(t *testing.T, f *fixture, author *mcp.ClientSession, project, su
 	hiddenSuite := f.create(t, "suites", object{"name": "Hidden suite", "project": hidden})
 	hiddenCase := f.create(t, "cases", object{"name": "Hidden case", "project": hidden, "suite": hiddenSuite, "scenario": "Hidden procedure"})
 	toolError(t, author, "get_test_case", object{"case_id": hiddenCase}, "access denied")
+	toolError(t, author, "search_test_cases", object{"project_id": hidden, "query": "Hidden"}, "access denied")
 	toolError(t, author, "get_test_case", object{"case_id": 2147483647}, "404")
 
 	const name = "Denied write"

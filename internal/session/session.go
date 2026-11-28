@@ -23,7 +23,6 @@ import (
 	"unicode"
 
 	"github.com/zalando/go-keyring"
-	"golang.org/x/term"
 )
 
 const configName = "config.json"
@@ -65,6 +64,9 @@ func Init(rawURL string) error {
 
 // Login obtains a fresh token and activates it after the token is in the keyring.
 func Login(ctx context.Context, args []string, stdin *os.File, prompts io.Writer) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	dir, err := configDir()
 	if err != nil {
 		return err
@@ -76,7 +78,7 @@ func Login(ctx context.Context, args []string, stdin *os.File, prompts io.Writer
 	if _, err := fmt.Fprintln(prompts, "TestY address:", initial.BaseURL); err != nil {
 		return errors.New("cannot display the TestY address")
 	}
-	username, password, err := readCredentials(args, stdin, prompts)
+	username, password, err := readCredentials(ctx, args, stdin, prompts)
 	if err != nil {
 		return err
 	}
@@ -158,8 +160,11 @@ func normalizeURL(rawURL string) (string, error) {
 		return "", errors.New("TestY requires HTTPS, except for HTTP loopback addresses")
 	}
 	u.Host = strings.ToLower(u.Host)
-	u.Path = strings.TrimRight(u.Path, "/")
-	u.RawPath = strings.TrimRight(u.RawPath, "/")
+	u.RawPath = strings.TrimRight(u.EscapedPath(), "/")
+	u.Path, err = url.PathUnescape(u.RawPath)
+	if err != nil {
+		return "", errors.New("enter a TestY base URL with a valid path")
+	}
 	return u.String(), nil
 }
 
@@ -258,7 +263,7 @@ func forget(dir string, cfg config) {
 	}
 }
 
-func readCredentials(args []string, stdin *os.File, prompts io.Writer) (username, password string, err error) {
+func readCredentials(ctx context.Context, args []string, stdin *os.File, prompts io.Writer) (username, password string, err error) {
 	flags := flag.NewFlagSet("login", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&username, "username", "", "")
@@ -273,26 +278,10 @@ func readCredentials(args []string, stdin *os.File, prompts io.Writer) (username
 	if *passwordStdin {
 		password, err = readLine(bufio.NewReaderSize(stdin, 64*1024))
 	} else {
-		fd := int(stdin.Fd())
-		if !term.IsTerminal(fd) {
-			return "", "", errors.New("login requires a terminal or --username USER --password-stdin")
+		username, password, err = readTerminalCredentials(ctx, int(stdin.Fd()), prompts, username)
+		if err != nil {
+			return "", "", err
 		}
-		if username == "" {
-			if _, err := fmt.Fprint(prompts, "TestY username: "); err != nil {
-				return "", "", errors.New("cannot display the TestY username prompt")
-			}
-			name, err := readLine(bufio.NewReaderSize(stdin, 64*1024))
-			if err != nil {
-				return "", "", errors.New("cannot read the TestY username")
-			}
-			username = strings.TrimSpace(name)
-		}
-		if _, err := fmt.Fprint(prompts, "TestY password: "); err != nil {
-			return "", "", errors.New("cannot display the TestY password prompt")
-		}
-		secret, readErr := term.ReadPassword(fd)
-		_, _ = fmt.Fprintln(prompts)
-		password, err = string(secret), readErr
 	}
 	if err != nil {
 		return "", "", errors.New("cannot read the TestY password")

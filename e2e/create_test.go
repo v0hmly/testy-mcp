@@ -78,6 +78,18 @@ func testCreate(t *testing.T, f *fixture, s *mcp.ClientSession, project, suite i
 			stored.Setup != "Take a snapshot" || stored.Teardown != "Remove fixture" || len(stored.Steps) != 0 {
 			t.Fatal("REST readback did not preserve the full text case")
 		}
+		var read struct {
+			ID, Suite, Project                        int
+			Name, Scenario, Expected, Setup, Teardown string
+			IsSteps                                   bool `json:"is_steps"`
+			Steps                                     []savedStep
+		}
+		call(t, s, "get_test_case", object{"case_id": stored.ID}, &read)
+		if read.ID != stored.ID || read.Project != project || read.Suite != suite || read.Name != name ||
+			read.Scenario != stored.Scenario || read.Expected != stored.Expected || read.Setup != stored.Setup ||
+			read.Teardown != stored.Teardown || read.IsSteps || read.Steps == nil || len(read.Steps) != 0 {
+			t.Fatal("MCP read did not return the saved text procedure")
+		}
 		var metadata struct {
 			Source string
 			Active bool
