@@ -1,0 +1,97 @@
+services:
+  testy:
+    build:
+      context: .
+      dockerfile: Dockerfile.testy
+    environment:
+      DJANGO_SETTINGS_MODULE: root.settings.production
+      POSTGRES_NAME: testy
+      POSTGRES_USER: testy
+      POSTGRES_PASSWORD: ${E2E_DB_PASSWORD:?}
+      POSTGRES_SERVICE_HOST: pgbouncer
+      POSTGRES_SERVICE_PORT: "5432"
+      COMPANY_DOMAIN: example.com
+      SUPERUSER_USERNAME: ${TESTY_E2E_ADMIN:?}
+      SUPERUSER_PASSWORD: ${TESTY_E2E_PASSWORD:?}
+      SECRET_KEY: ${E2E_DJANGO_SECRET:?}
+      ALLOWED_HOSTS: '["127.0.0.1", "localhost"]'
+      CUSTOM_MIMETYPES: "[]"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      CELERY_BROKER_URL: redis://redis:6379
+      CELERY_RESULT_BACKEND: redis://redis:6379
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1::8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthcheck/', timeout=2).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+
+  db:
+    image: postgres:14.5-alpine@sha256:ac09c433f64f2d310a83e5cc24dadc13561f645199d4ec8e503824de22e14668
+    environment:
+      POSTGRES_DB: testy
+      POSTGRES_USER: testy
+      POSTGRES_PASSWORD: ${E2E_DB_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "testy", "-d", "testy"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  pgbouncer:
+    image: edoburu/pgbouncer:1.22.1-p0@sha256:7f39cf2f872c8d9a0bb0e6a5440c3bf5814036eccf284102870ab08e2603a2c7
+    environment:
+      DB_HOST: db
+      DB_USER: testy
+      DB_NAME: testy
+      DB_PASSWORD: ${E2E_DB_PASSWORD:?}
+      AUTH_TYPE: scram-sha-256
+      POOL_MODE: transaction
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "testy", "-d", "testy"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  runner:
+    profiles: [e2e]
+    build:
+      context: .
+      dockerfile: Dockerfile.runner
+    network_mode: service:testy
+    depends_on:
+      testy:
+        condition: service_healthy
+    environment:
+      TESTY_E2E_URL: http://127.0.0.1:8000
+      TESTY_E2E_ADMIN: ${TESTY_E2E_ADMIN:?}
+      TESTY_E2E_PASSWORD: ${TESTY_E2E_PASSWORD:?}
+      TESTY_E2E_BINARY: /tmp/testy-mcp-e2e/testy-mcp-server
+    volumes:
+      - ../..:/workspace:ro
+      - type: bind
+        source: ${E2E_REPORT_DIR:?}
+        target: /reports
+
+volumes:
+  pgdata:

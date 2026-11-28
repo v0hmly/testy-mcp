@@ -1,0 +1,11 @@
+FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34
+
+ENV GOTOOLCHAIN=local
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends dbus gnome-keyring jq libsecret-tools \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY run-tests.sh /usr/local/bin/run-tests
+WORKDIR /workspace
+ENTRYPOINT ["dbus-run-session", "--", "/bin/sh", "/usr/local/bin/run-tests"]

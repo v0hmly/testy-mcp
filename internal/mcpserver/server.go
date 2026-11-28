@@ -1,0 +1,24 @@
+package mcpserver
+
+import (
+	"context"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/v0hmly/testy-mcp/internal/testy"
+)
+
+type getCaseArgs struct {
+	CaseID int `json:"case_id" jsonschema:"Positive TestY case ID"`
+}
+
+func New(api *testy.Client) *mcp.Server {
+	server := mcp.NewServer(&mcp.Implementation{Name: "testy-mcp-server", Version: "0.1.0"}, nil)
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "get_test_case", Description: "Read a TestY case, including its text scenario or ordered steps.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, args getCaseArgs) (*mcp.CallToolResult, testy.Case, error) {
+		result, err := api.GetCase(ctx, args.CaseID)
+		return nil, result, err
+	})
+	return server
+}

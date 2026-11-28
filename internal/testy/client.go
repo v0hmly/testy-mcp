@@ -1,0 +1,137 @@
+// Package testy implements the subset of TestY REST API v2 used by the tools.
+package testy
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Client struct {
+	baseURL string
+	token   string
+	http    *http.Client
+}
+
+func New(baseURL, token string) *Client {
+	return &Client{baseURL: strings.TrimRight(baseURL, "/"), token: token, http: &http.Client{
+		Timeout:       30 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+}
+
+type Step struct {
+	ID        int    `json:"id"`
+	Name      string `json:"name"`
+	Scenario  string `json:"scenario"`
+	Expected  string `json:"expected"`
+	SortOrder int    `json:"sort_order"`
+}
+
+type Case struct {
+	ID        int    `json:"id"`
+	Name      string `json:"name"`
+	ProjectID int    `json:"project"`
+	SuiteID   int    `json:"suite"`
+	Setup     string `json:"setup"`
+	Teardown  string `json:"teardown"`
+	IsSteps   bool   `json:"is_steps"`
+	Scenario  string `json:"scenario"`
+	Expected  string `json:"expected"`
+	Steps     []Step `json:"steps"`
+}
+
+func (c *Client) GetCase(ctx context.Context, id int) (Case, error) {
+	var result Case
+	if id <= 0 {
+		return result, errors.New("case_id must be positive")
+	}
+	err := c.request(ctx, http.MethodGet, "cases/"+strconv.Itoa(id)+"/", nil, nil, &result)
+	if err != nil {
+		return Case{}, err
+	}
+	sort.SliceStable(result.Steps, func(i, j int) bool { return result.Steps[i].SortOrder < result.Steps[j].SortOrder })
+	if result.Steps == nil {
+		result.Steps = []Step{}
+	}
+	return result, nil
+}
+
+func (c *Client) request(ctx context.Context, method, path string, query url.Values, body, out any) error {
+	uri := c.baseURL + "/api/v2/" + path
+	if len(query) > 0 {
+		uri += "?" + query.Encode()
+	}
+	var reader io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return fmt.Errorf("encode TestY request: %w", err)
+		}
+		reader = bytes.NewReader(data)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, uri, reader)
+	if err != nil {
+		return errors.New("invalid TestY address")
+	}
+	req.Header.Set("Authorization", "Token "+c.token)
+	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		if method == http.MethodPost {
+			return errors.New("TestY did not confirm creation; check the suite before retrying")
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errors.New("could not reach TestY; check the configured address and network")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return apiError(resp)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		if method == http.MethodPost {
+			return errors.New("TestY accepted creation, but its response could not be read; check the suite before retrying")
+		}
+		return fmt.Errorf("invalid TestY JSON response: %w", err)
+	}
+	return nil
+}
+
+func apiError(resp *http.Response) error {
+	var fields map[string]json.RawMessage
+	_ = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&fields)
+	var detail string
+	_ = json.Unmarshal(fields["detail"], &detail)
+	switch resp.StatusCode {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		if resp.StatusCode == http.StatusUnauthorized || strings.Contains(strings.ToLower(detail), "token") {
+			return errors.New("TestY session is invalid or expired; run testy-mcp-server login")
+		}
+		return errors.New("access denied by TestY (403); check your project role")
+	case http.StatusNotFound:
+		return errors.New("TestY resource not found (404)")
+	case http.StatusBadRequest:
+		keys := make([]string, 0, len(fields))
+		for k := range fields {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		return fmt.Errorf("TestY rejected the request (400), validation fields: %s", strings.Join(keys, ", "))
+	default:
+		return fmt.Errorf("TestY returned HTTP %d", resp.StatusCode)
+	}
+}
