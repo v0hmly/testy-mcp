@@ -47,7 +47,7 @@ go build -o ./bin/testy-mcp-server ./cmd/testy-mcp-server
 | `add_cases_to_plan` | `{"plan_id":15,"case_ids":[42,43]}` | Добавляет кейсы в план, сохраняя существующие выполнения и их результаты. Повторное добавление тех же кейсов сохраняет состав плана |
 | `list_plan_tests` | `{"plan_id":15,"assigned_to_me":true,"untested":true}` | Выполнения непосредственно в этом плане. Можно фильтровать по `status_id` или `assignee_id`. Поле `id` в ответе используйте как `test_id` |
 | `get_test_timeline` | `{"test_id":81}` | Результаты и отдельные комментарии к выполнению, начиная с последних. У результата видны статусы шагов и пользовательские поля |
-| `get_test_result_options` | `{"test_id":81}` | Доступные статусы проекта и поля результата для набора. В `required_status_ids` перечислены статусы, при которых поле обязательно |
+| `get_test_result_options` | `{"test_id":81}` | Доступные статусы проекта и поля результата для набора. В `applicable_status_ids` перечислены статусы, для которых поле доступно, в `required_status_ids` — для которых оно обязательно |
 | `submit_test_result` | `{"test_id":81,"status_id":2,"comment":"Проверено на сборке 310"}` | Записывает один новый результат. Доступные `run_id` перечислены в `test_runs` выполнения. Принимает `steps_results` с парами `step` и `status`, `execution_time` и `attributes` |
 | `submit_test_results_bulk` | `{"items":[{"idempotency_key":"build-310/checkout","test_id":81,"status_id":2}]}` | Публикует от 1 до 100 результатов CI, возвращает состояние и при успехе ID результата для каждого элемента |
 

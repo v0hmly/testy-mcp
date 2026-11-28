@@ -172,13 +172,14 @@ type ResultStatus struct {
 	Type int    `json:"type"`
 }
 type ResultField struct {
-	ID                int      `json:"id"`
-	Name              string   `json:"name"`
-	Type              int      `json:"type"`
-	Choices           []string `json:"choices"`
-	IsRequired        bool     `json:"is_required"`
-	RequiredStatusIDs []int    `json:"required_status_ids"`
-	Scope             string   `json:"scope"`
+	ID                  int      `json:"id"`
+	Name                string   `json:"name"`
+	Type                int      `json:"type"`
+	Choices             []string `json:"choices"`
+	IsRequired          bool     `json:"is_required"`
+	ApplicableStatusIDs []int    `json:"applicable_status_ids"`
+	RequiredStatusIDs   []int    `json:"required_status_ids"`
+	Scope               string   `json:"scope"`
 }
 type ResultOptions struct {
 	TestID    int            `json:"test_id"`
@@ -232,19 +233,24 @@ func (c *Client) GetTestResultOptions(ctx context.Context, id int) (ResultOption
 		if len(r.Suites) > 0 {
 			scope = "suite"
 		}
+		applicable := make([]int, 0, len(out.Statuses))
+		for _, status := range out.Statuses {
+			if len(r.Statuses) == 0 || slices.Contains(r.Statuses, status.ID) {
+				applicable = append(applicable, status.ID)
+			}
+		}
 		required := []int{}
 		if r.Required {
-			for _, s := range out.Statuses {
-				if len(r.Statuses) == 0 || slices.Contains(r.Statuses, s.ID) {
-					required = append(required, s.ID)
-				}
-			}
+			required = applicable
 		}
 		choices := a.Choices
 		if choices == nil {
 			choices = []string{}
 		}
-		out.Fields = append(out.Fields, ResultField{a.ID, a.Name, a.Type, choices, r.Required, required, scope})
+		out.Fields = append(out.Fields, ResultField{
+			ID: a.ID, Name: a.Name, Type: a.Type, Choices: choices, Scope: scope,
+			IsRequired: r.Required, ApplicableStatusIDs: applicable, RequiredStatusIDs: required,
+		})
 	}
 	return out, nil
 }

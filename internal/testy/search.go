@@ -71,17 +71,15 @@ func (c *Client) SearchCasesFiltered(ctx context.Context, projectID int, query s
 	if suiteID != nil {
 		params.Set("suite", strconv.Itoa(*suiteID))
 	}
-	for key, ids := range map[string][]int{"labels": filters.LabelIDs, "not_labels": filters.ExcludeLabelIDs} {
-		values := make([]string, 0, len(ids))
-		for _, id := range ids {
+	if len(filters.LabelIDs) > 0 {
+		values := make([]string, 0, len(filters.LabelIDs))
+		for _, id := range filters.LabelIDs {
 			if id <= 0 {
 				return CaseSearch{}, errors.New("label IDs must be positive")
 			}
 			values = append(values, strconv.Itoa(id))
 		}
-		if len(values) > 0 {
-			params.Set(key, strings.Join(values, ","))
-		}
+		params.Set("labels", strings.Join(values, ","))
 	}
 	if len(filters.Attributes) > 0 {
 		data, err := json.Marshal(filters.Attributes)
@@ -94,7 +92,6 @@ func (c *Client) SearchCasesFiltered(ctx context.Context, projectID int, query s
 		// TestY 2.2.1 applies the same OR/AND operator inside and between
 		// inclusion and exclusion groups. Filter exclusions locally to preserve
 		// any included label AND none of the excluded labels, then paginate.
-		params.Del("not_labels")
 		return c.searchExcludingLabels(ctx, params, number, size, filters.ExcludeLabelIDs)
 	}
 	var response struct {
@@ -126,6 +123,9 @@ func (c *Client) SearchCasesFiltered(ctx context.Context, projectID int, query s
 func (c *Client) searchExcludingLabels(ctx context.Context, params url.Values, number, size int, excluded []int) (CaseSearch, error) {
 	deny := make(map[int]bool, len(excluded))
 	for _, id := range excluded {
+		if id <= 0 {
+			return CaseSearch{}, errors.New("label IDs must be positive")
+		}
 		deny[id] = true
 	}
 	params.Set("page_size", "100")

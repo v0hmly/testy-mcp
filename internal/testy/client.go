@@ -142,7 +142,7 @@ func (c *Client) requestStatus(ctx context.Context, method, path string, query u
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		if write && (resp.StatusCode >= 500 || resp.StatusCode == http.StatusRequestTimeout) {
+		if write && (resp.StatusCode < 400 || resp.StatusCode >= 500 || resp.StatusCode == http.StatusRequestTimeout) {
 			return fmt.Errorf("%w (HTTP %d); check the target in TestY before retrying", errWriteUnconfirmed, resp.StatusCode)
 		}
 		return apiError(resp)

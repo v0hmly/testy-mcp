@@ -142,11 +142,17 @@ func resultFingerprint(in SubmitResultInput) (string, error) {
 	return fmt.Sprintf("%x", sha256.Sum256(canonical)), nil
 }
 
-func reserveResult(filename, payload string) error {
+func reserveResult(filename, payload string) (err error) {
 	f, err := os.OpenFile(filename, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
+	// No request is sent if we cannot persist this claim.
+	defer func() {
+		if err != nil {
+			_ = os.Remove(filename)
+		}
+	}()
 	defer f.Close()
 	if _, err := f.WriteString(payload); err != nil {
 		return err

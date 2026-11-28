@@ -25,7 +25,7 @@ func addExecutions(server *mcp.Server, api *testy.Client) {
 	type optionsArgs struct {
 		TestID int `json:"test_id"`
 	}
-	mcp.AddTool(server, &mcp.Tool{Name: "get_test_result_options", Description: "Read available project statuses and applicable project/suite result attributes for an execution. required_status_ids lists the statuses requiring each field; send attributes keyed by field name.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(ctx context.Context, _ *mcp.CallToolRequest, a optionsArgs) (*mcp.CallToolResult, testy.ResultOptions, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "get_test_result_options", Description: "Read available project statuses and applicable project/suite result attributes for an execution. applicable_status_ids lists where each field is available and required_status_ids where it is mandatory; send attributes keyed by field name.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(ctx context.Context, _ *mcp.CallToolRequest, a optionsArgs) (*mcp.CallToolResult, testy.ResultOptions, error) {
 		r, e := api.GetTestResultOptions(ctx, a.TestID)
 		return nil, r, e
 	})

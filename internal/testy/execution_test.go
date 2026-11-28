@@ -33,7 +33,8 @@ func TestExecutionFiltersTimelineAndOptions(t *testing.T) {
  {"id":1,"project":1,"name":"global","applied_to":{"testresult":{"is_required":true,"status_specific":[]}}},
  {"id":2,"project":1,"name":"failure","applied_to":{"testresult":{"is_required":true,"suite_ids":[3],"status_specific":[2]}}},
  {"id":3,"project":1,"name":"other","applied_to":{"testresult":{"is_required":true,"suite_ids":[99]}}},
- {"id":4,"project":1,"name":"case","applied_to":{"testcase":{"is_required":true}}} ]`))
+ {"id":4,"project":1,"name":"case","applied_to":{"testcase":{"is_required":true}}},
+ {"id":5,"project":1,"name":"optional failure note","applied_to":{"testresult":{"is_required":false,"status_specific":[2]}}} ]`))
 		default:
 			t.Errorf("unexpected path %s", r.URL.Path)
 			http.NotFound(w, r)
@@ -50,12 +51,17 @@ func TestExecutionFiltersTimelineAndOptions(t *testing.T) {
 		t.Fatalf("timeline: %+v %v", timeline, err)
 	}
 	opts, err := c.GetTestResultOptions(t.Context(), 8)
-	if err != nil || len(opts.Fields) != 2 {
+	if err != nil || len(opts.Fields) != 3 {
 		t.Fatalf("options: %+v %v", opts, err)
 	}
 	if len(opts.Fields[0].RequiredStatusIDs) != 2 || len(opts.Fields[1].RequiredStatusIDs) != 1 || opts.Fields[1].RequiredStatusIDs[0] != 2 {
 		t.Fatalf("wrong required statuses %+v", opts.Fields)
 	}
+	optional := opts.Fields[2]
+	if len(optional.RequiredStatusIDs) != 0 || len(optional.ApplicableStatusIDs) != 1 || optional.ApplicableStatusIDs[0] != 2 {
+		t.Fatalf("incorrect optional field applicability: %+v", optional)
+	}
+
 }
 func TestSubmitExecutionResult(t *testing.T) {
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
