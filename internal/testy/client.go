@@ -95,6 +95,17 @@ func (detail caseDetail) checked(id int) (Case, error) {
 }
 
 func (c *Client) request(ctx context.Context, method, path string, query url.Values, body, out any) error {
+	expected := http.StatusOK
+	if method == http.MethodPost {
+		expected = http.StatusCreated
+	}
+	return c.requestStatus(ctx, method, path, query, body, out, expected)
+}
+
+// A write may have reached TestY even when its response was lost.
+var errWriteUnconfirmed = errors.New("TestY did not confirm the write")
+
+func (c *Client) requestStatus(ctx context.Context, method, path string, query url.Values, body, out any, expected int) error {
 	uri := c.baseURL + "/api/v2/" + path
 	if len(query) > 0 {
 		uri += "?" + query.Encode()
@@ -118,13 +129,11 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 		req.GetBody = nil
 		req.Header.Set("Content-Type", "application/json")
 	}
+	write := method != http.MethodGet && method != http.MethodHead
 	resp, err := c.http.Do(req)
 	if err != nil {
-		if method == http.MethodPut {
-			return errors.New("TestY did not confirm the update; read the case and its history before retrying")
-		}
-		if method == http.MethodPost {
-			return errors.New("TestY did not confirm creation; check the suite before retrying")
+		if write {
+			return fmt.Errorf("%w; check the target in TestY before retrying", errWriteUnconfirmed)
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -133,26 +142,23 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		if method == http.MethodPut && resp.StatusCode >= 500 {
-			return fmt.Errorf("TestY returned HTTP %d during update; read the case and its history before retrying", resp.StatusCode)
-		}
-		if method == http.MethodPost && resp.StatusCode >= 500 {
-			return fmt.Errorf("TestY returned HTTP %d during creation; check the suite before retrying", resp.StatusCode)
+		if write && (resp.StatusCode >= 500 || resp.StatusCode == http.StatusRequestTimeout) {
+			return fmt.Errorf("%w (HTTP %d); check the target in TestY before retrying", errWriteUnconfirmed, resp.StatusCode)
 		}
 		return apiError(resp)
 	}
-	if method == http.MethodPost && resp.StatusCode != http.StatusCreated {
-		return fmt.Errorf("TestY returned HTTP %d instead of confirming creation (201); check the suite before retrying", resp.StatusCode)
+	if resp.StatusCode != expected {
+		if write {
+			return fmt.Errorf("%w: unexpected HTTP %d (expected %d)", errWriteUnconfirmed, resp.StatusCode, expected)
+		}
+		return fmt.Errorf("unexpected TestY HTTP %d (expected %d)", resp.StatusCode, expected)
 	}
-	if method == http.MethodPut && resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("TestY did not return the updated case (HTTP %d); read the case before retrying", resp.StatusCode)
+	if out == nil {
+		return nil
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		if method == http.MethodPut {
-			return errors.New("TestY accepted the update, but its response could not be read; read the case before retrying")
-		}
-		if method == http.MethodPost {
-			return errors.New("TestY accepted creation, but its response could not be read; check the suite before retrying")
+		if write {
+			return fmt.Errorf("%w: unreadable response; check the target in TestY before retrying", errWriteUnconfirmed)
 		}
 		return fmt.Errorf("invalid TestY JSON response: %w", err)
 	}
