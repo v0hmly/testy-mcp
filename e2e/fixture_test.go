@@ -212,7 +212,13 @@ func (f *fixture) checkSchema(t *testing.T) {
 	if schema.Swagger != "2.0" {
 		t.Fatalf("unexpected schema version %q", schema.Swagger)
 	}
-	for _, op := range []struct{ path, method string }{{"/api/v2/cases/{id}/", "get"}, {"/api/v2/cases/", "get"}, {"/api/v2/cases/", "post"}, {"/api/v2/suites/{id}/", "get"}} {
+	for _, op := range []struct{ path, method string }{
+		{"/api/v2/cases/{id}/", "get"}, {"/api/v2/cases/{id}/", "put"}, {"/api/v2/cases/{history_id}/history/", "get"},
+		{"/api/v2/cases/", "get"}, {"/api/v2/cases/", "post"}, {"/api/v2/projects/", "get"},
+		{"/api/v2/suites/{id}/", "get"}, {"/api/v2/suites/", "get"}, {"/api/v2/custom-attributes/", "get"},
+		{"/api/v2/testplans/", "get"}, {"/api/v2/testplans/{id}/", "get"}, {"/api/v2/testplans/{id}/tests/", "get"},
+		{"/api/v2/testplans/{id}/statistics/", "get"},
+	} {
 		path := strings.TrimPrefix(op.path, strings.TrimSuffix(schema.BasePath, "/"))
 		if len(schema.Paths[path][op.method]) == 0 {
 			t.Fatal(fmt.Sprintf("schema missing %s %s (basePath %s)", op.method, path, schema.BasePath))
