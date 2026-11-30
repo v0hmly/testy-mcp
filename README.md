@@ -2,31 +2,107 @@
 
 Локальный MCP-сервер на Go для TestY TMS 2.2.1 от YADRO. MCP-клиент запускает бинарник по stdio. Запросы к TestY выполняются с правами пользователя, который выполнил вход.
 
-## Подключение
+## Установка
 
-Для сборки нужен Go 1.27.4. Для хранения сессии на macOS используется Keychain, на Linux — доступный и разблокированный Secret Service в пользовательской сессии D-Bus.
+Выберите один способ установки и выполните команды подключения в том же терминале. Переменная `TESTY_BIN` содержит абсолютный путь, по которому агенты будут запускать сервер.
+
+**Homebrew на macOS** (Apple Silicon и Intel)
+
+```sh
+brew install v0hmly/tap/testy-mcp-server
+TESTY_BIN="$(brew --prefix)/bin/testy-mcp-server"
+```
+
+**Через Go на macOS и Linux** (Go 1.27.4 или новее). Укажите точный тег `v0.1.0-RC2`, включая регистр букв. [Релиз RC2](https://github.com/v0hmly/testy-mcp/releases/tag/v0.1.0-RC2)
+
+```sh
+GOBIN="$HOME/.local/bin" go install github.com/v0hmly/testy-mcp/cmd/testy-mcp-server@v0.1.0-RC2
+TESTY_BIN="$HOME/.local/bin/testy-mcp-server"
+```
+
+**Из исходников** (из корня репозитория, Go 1.27.4 или новее)
 
 ```sh
 go build -o ./bin/testy-mcp-server ./cmd/testy-mcp-server
-./bin/testy-mcp-server init https://testy.example.org
-./bin/testy-mcp-server login
+TESTY_BIN="$PWD/bin/testy-mcp-server"
 ```
 
-Укажите базовый адрес TestY, включая префикс пути, если он используется. HTTP поддерживается на loopback для локального стенда. Для подключения к удалённому TestY используйте HTTPS. Команда `login` покажет выбранный адрес, запросит имя и пароль со скрытым вводом и сохранит персональный TTL-токен в системном хранилище. Срок действия определяет TestY. Для обновления сессии повторите `login`, затем перезапустите процесс MCP в клиенте.
+## Подключение
 
-В конфигурации MCP-клиента укажите абсолютный путь к бинарнику. Пример для клиентов с полем `mcpServers`:
+Укажите базовый HTTPS-адрес вашего TestY, включая префикс пути, если он используется. Для локального стенда на loopback поддерживается HTTP.
+
+```sh
+"$TESTY_BIN" init https://testy.example.org
+"$TESTY_BIN" login
+echo "$TESTY_BIN"
+```
+
+Введите имя пользователя и пароль в терминале. Команда `login` скрывает пароль и сохраняет персональный токен в macOS Keychain или в разблокированном Secret Service пользовательской сессии D-Bus на Linux. Одного входа достаточно для всех локальных клиентов, работающих под тем же пользователем и с тем же профилем. Когда токен истечёт, повторите `login` и перезапустите MCP-сервер в клиенте.
+
+По умолчанию адрес и сведения о сессии находятся в каталоге `testy-mcp` внутри пользовательской директории конфигурации. Можно задать `TESTY_CONFIG_DIR` для отдельного профиля. Передайте одинаковое значение командам `init`, `login` и процессу MCP. При смене адреса через `init` требуется новый вход.
+
+Настройте нужный клиент. Каждый клиент сам запускает бинарник без аргументов по stdio. В примерах JSON замените `/absolute/path/to/testy-mcp-server` путём из `echo "$TESTY_BIN"`. Если файл конфигурации уже существует, добавьте запись `testy` в соответствующий раздел.
+
+### Codex
+
+```sh
+codex mcp add testy -- "$TESTY_BIN"
+codex mcp get testy
+```
+
+Откройте новую сессию Codex и выполните `/mcp`, чтобы увидеть инструменты сервера. [OpenAI Docs](https://developers.openai.com/codex/mcp/)
+
+### Claude Code
+
+```sh
+claude mcp add --transport stdio --scope user testy -- "$TESTY_BIN"
+claude mcp get testy
+```
+
+`--scope user` подключает сервер для всех ваших проектов. В сессии Claude Code проверьте соединение через `/mcp`. [Документация Claude Code](https://code.claude.com/docs/en/mcp)
+
+### OpenCode
+
+Проверьте версию командой `opencode --version`. В **OpenCode v2** выполните команды для подключения во всех проектах. [Документация OpenCode v2](https://opencode.ai/docs/mcp-servers/)
+
+```sh
+opencode mcp add testy --global -- "$TESTY_BIN"
+opencode mcp list
+```
+
+В **OpenCode v1** добавьте запись в `~/.config/opencode/opencode.json` и проверьте подключение командой `opencode mcp list`. [Документация OpenCode v1](https://opencode.ai/v1/docs/mcp-servers/)
 
 ```json
 {
-  "mcpServers": {
+  "mcp": {
     "testy": {
-      "command": "/absolute/path/to/bin/testy-mcp-server"
+      "type": "local",
+      "command": ["/absolute/path/to/testy-mcp-server"],
+      "enabled": true
     }
   }
 }
 ```
 
-По умолчанию адрес и сведения о сессии находятся в каталоге `testy-mcp` внутри пользовательской директории конфигурации. Можно задать `TESTY_CONFIG_DIR` для отдельного профиля. Передайте одинаковое значение командам `init`, `login` и процессу MCP. При смене адреса через `init` требуется новый вход.
+### Cursor
+
+Для подключения во всех проектах используйте `~/.cursor/mcp.json`, для одного проекта — `.cursor/mcp.json` в его корне. [Документация Cursor](https://cursor.com/docs/mcp)
+
+```json
+{
+  "mcpServers": {
+    "testy": {
+      "command": "/absolute/path/to/testy-mcp-server"
+    }
+  }
+}
+```
+
+### Проверка в чате агента
+
+> Вызови `list_projects` через MCP-сервер `testy` и покажи названия и ID доступных мне проектов.
+
+Ответ инструмента со списком проектов подтверждает, что клиент запустил сервер и тот авторизовался в TestY. Список может быть пустым, если у пользователя нет доступных проектов.
 
 ## Инструменты
 
