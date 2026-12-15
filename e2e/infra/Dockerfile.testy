@@ -1,0 +1,17 @@
+FROM python:3.11.9-alpine@sha256:f9ce6fe33d9a5499e35c976df16d24ae80f6ef0a28be5433140236c2ca482686
+
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+WORKDIR /testy
+
+RUN apk add --no-cache build-base git libffi-dev netcat-openbsd postgresql-dev
+RUN git init /tmp/testy \
+    && git -C /tmp/testy fetch --depth=1 https://gitlab-pub.yadro.com/testy/testy.git b7dd0ee551cbdda47c2644071ed005e476e1d551 \
+    && git -C /tmp/testy archive FETCH_HEAD backend/testy | tar -xf - --strip-components=2 -C /testy \
+    && rm -rf /tmp/testy
+
+COPY pin-requirements.py /tmp/pin-requirements.py
+RUN python /tmp/pin-requirements.py requirements/prod.txt \
+    && pip install --no-cache-dir -r requirements/prod.txt
+
+# Fail on migration or seed errors before the API starts.
+CMD ["sh", "-ec", "python manage.py migrate --no-input && python manage.py seed_db && python manage.py collectstatic --no-input && exec gunicorn root.asgi:application --workers 2 -c scripts/gunicorn.conf.py"]
