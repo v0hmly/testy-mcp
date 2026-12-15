@@ -22,12 +22,19 @@ type CaseSearch struct {
 	NextPage *int          `json:"next_page"`
 }
 
-func (c *Client) SearchCases(ctx context.Context, projectID int, query string, page, pageSize *int) (CaseSearch, error) {
+func (c *Client) SearchCases(ctx context.Context, projectID int, query string, page, pageSize *int, suiteIDs ...*int) (CaseSearch, error) {
 	if projectID <= 0 {
 		return CaseSearch{}, errors.New("project_id must be positive")
 	}
 	query = strings.TrimSpace(query)
-	if query == "" {
+	var suiteID *int
+	if len(suiteIDs) > 0 {
+		suiteID = suiteIDs[0]
+	}
+	if suiteID != nil && *suiteID <= 0 {
+		return CaseSearch{}, errors.New("suite_id must be positive")
+	}
+	if query == "" && suiteID == nil {
 		return CaseSearch{}, errors.New("query must not be empty")
 	}
 	number, size := 1, 25
@@ -49,6 +56,9 @@ func (c *Client) SearchCases(ctx context.Context, projectID int, query string, p
 		"ordering":  {"id"},
 		"page":      {strconv.Itoa(number)},
 		"page_size": {strconv.Itoa(size)},
+	}
+	if suiteID != nil {
+		params.Set("suite", strconv.Itoa(*suiteID))
 	}
 	var response struct {
 		Pages struct {

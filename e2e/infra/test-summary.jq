@@ -14,6 +14,9 @@ def failure_details($test):
         | .Output
         | capture("^\\s*(?<file>[a-z][a-zA-Z0-9_]{0,48}_test[.]go):(?<line>[0-9]{1,6}): (?<message>.*)")
         | . + {
+            schema: (
+                [.message | capture("^schema missing (?<method>get|put|post) (?<path>/[a-zA-Z0-9_/{}/-]+) \\(basePath /[a-zA-Z0-9_/.-]*\\)$")][0]
+            ),
             request: (
                 [
                     .message

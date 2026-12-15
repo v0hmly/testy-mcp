@@ -64,6 +64,7 @@ func testAccess(t *testing.T, f *fixture, author *mcp.ClientSession, project, su
 	toolError(t, author, "get_test_case", object{"case_id": 2147483647}, "404")
 
 	const name = "Denied write"
+	testCaseMaintenanceDenied(t, f, s, caseID)
 	toolError(t, s, "create_test_case", object{"name": name, "suite_id": suite, "scenario": "Sample"}, "access denied")
 	var found struct {
 		Count   int

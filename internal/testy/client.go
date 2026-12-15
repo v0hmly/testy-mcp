@@ -17,16 +17,20 @@ import (
 )
 
 type Client struct {
-	baseURL string
-	token   string
-	http    *http.Client
+	baseURL   string
+	token     string
+	http      *http.Client
+	caseWrite chan struct{}
 }
 
 func New(baseURL, token string) *Client {
-	return &Client{baseURL: strings.TrimRight(baseURL, "/"), token: token, http: &http.Client{
-		Timeout:       30 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}
+	return &Client{
+		baseURL: strings.TrimRight(baseURL, "/"), token: token, caseWrite: make(chan struct{}, 1),
+		http: &http.Client{
+			Timeout:       30 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}
 }
 
 type Step struct {
@@ -38,30 +42,46 @@ type Step struct {
 }
 
 type Case struct {
-	ID        int    `json:"id"`
-	Name      string `json:"name"`
-	ProjectID int    `json:"project"`
-	SuiteID   int    `json:"suite"`
-	Setup     string `json:"setup"`
-	Teardown  string `json:"teardown"`
-	IsSteps   bool   `json:"is_steps"`
-	Scenario  string `json:"scenario"`
-	Expected  string `json:"expected"`
-	Steps     []Step `json:"steps"`
+	ID         int                        `json:"id"`
+	Name       string                     `json:"name"`
+	ProjectID  int                        `json:"project"`
+	SuiteID    int                        `json:"suite"`
+	Setup      string                     `json:"setup"`
+	Teardown   string                     `json:"teardown"`
+	IsSteps    bool                       `json:"is_steps"`
+	Scenario   string                     `json:"scenario"`
+	Expected   string                     `json:"expected"`
+	Steps      []Step                     `json:"steps"`
+	Version    int                        `json:"current_version"`
+	Attributes map[string]json.RawMessage `json:"attributes"`
+	Labels     []CaseLabel                `json:"labels"`
 }
 
-func (c *Client) GetCase(ctx context.Context, id int) (Case, error) {
+func (c *Client) GetCase(ctx context.Context, id int, version ...*int) (Case, error) {
 	if id <= 0 {
 		return Case{}, errors.New("case_id must be positive")
 	}
-	var detail struct {
-		Case
-		Suite struct{ ID int } `json:"suite"`
+	query := url.Values{}
+	if len(version) > 0 && version[0] != nil {
+		if *version[0] <= 0 {
+			return Case{}, errors.New("version must be positive")
+		}
+		query.Set("ver", strconv.Itoa(*version[0]))
 	}
-	err := c.request(ctx, http.MethodGet, "cases/"+strconv.Itoa(id)+"/", nil, nil, &detail)
+	var detail caseDetail
+	err := c.request(ctx, http.MethodGet, "cases/"+strconv.Itoa(id)+"/", query, nil, &detail)
 	if err != nil {
 		return Case{}, err
 	}
+	return detail.checked(id)
+}
+
+type caseDetail struct {
+	Case
+	Suite struct{ ID int } `json:"suite"`
+}
+
+func (detail caseDetail) checked(id int) (Case, error) {
 	result := detail.Case
 	result.SuiteID = detail.Suite.ID
 	if result.ID != id || result.ProjectID <= 0 || result.SuiteID <= 0 {
@@ -94,12 +114,15 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 	req.Header.Set("Authorization", "Token "+c.token)
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
-		// A non-idempotent create has a single attempt, including on a reused connection.
+		// Never replay a write automatically on a reused connection.
 		req.GetBody = nil
 		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
+		if method == http.MethodPut {
+			return errors.New("TestY did not confirm the update; read the case and its history before retrying")
+		}
 		if method == http.MethodPost {
 			return errors.New("TestY did not confirm creation; check the suite before retrying")
 		}
@@ -110,6 +133,9 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if method == http.MethodPut && resp.StatusCode >= 500 {
+			return fmt.Errorf("TestY returned HTTP %d during update; read the case and its history before retrying", resp.StatusCode)
+		}
 		if method == http.MethodPost && resp.StatusCode >= 500 {
 			return fmt.Errorf("TestY returned HTTP %d during creation; check the suite before retrying", resp.StatusCode)
 		}
@@ -118,7 +144,13 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 	if method == http.MethodPost && resp.StatusCode != http.StatusCreated {
 		return fmt.Errorf("TestY returned HTTP %d instead of confirming creation (201); check the suite before retrying", resp.StatusCode)
 	}
+	if method == http.MethodPut && resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("TestY did not return the updated case (HTTP %d); read the case before retrying", resp.StatusCode)
+	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		if method == http.MethodPut {
+			return errors.New("TestY accepted the update, but its response could not be read; read the case before retrying")
+		}
 		if method == http.MethodPost {
 			return errors.New("TestY accepted creation, but its response could not be read; check the suite before retrying")
 		}

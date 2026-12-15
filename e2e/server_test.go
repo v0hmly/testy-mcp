@@ -31,7 +31,9 @@ func TestTestYOverStdio(t *testing.T) {
 	for _, tool := range list.Tools {
 		names[tool.Name] = true
 	}
-	for _, name := range []string{"get_test_case", "search_test_cases", "create_test_case"} {
+	for _, name := range []string{"get_test_case", "search_test_cases", "create_test_case",
+		"list_projects", "list_suites", "get_case_fields", "get_test_case_history", "update_test_case",
+		"list_test_plans", "get_test_plan_summary"} {
 		if !names[name] {
 			t.Fatalf("missing %s in tools/list", name)
 		}
@@ -60,4 +62,7 @@ func TestTestYOverStdio(t *testing.T) {
 	t.Run("interactive login", func(t *testing.T) { testInteractiveLogin(t, f, "case-author", password) })
 	t.Run("create text and step cases", func(t *testing.T) { testCreate(t, f, s, project, suite) })
 	t.Run("session and project permissions", func(t *testing.T) { testAccess(t, f, s, project, suite, id) })
+	t.Run("navigation and fields", func(t *testing.T) { testNavigation(t, f, s, project, suite, id) })
+	t.Run("case maintenance", func(t *testing.T) { testCaseMaintenance(t, f, s, project, suite, id) })
+	t.Run("plans and results", func(t *testing.T) { testPlans(t, f, s, project, suite, id) })
 }
