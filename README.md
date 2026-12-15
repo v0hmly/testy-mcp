@@ -13,10 +13,10 @@ brew install v0hmly/tap/testy-mcp-server
 TESTY_BIN="$(brew --prefix)/bin/testy-mcp-server"
 ```
 
-**Через Go на macOS и Linux** (Go 1.27.4 или новее). Укажите точный тег `v0.1.0-RC2`, включая регистр букв. [Релиз RC2](https://github.com/v0hmly/testy-mcp/releases/tag/v0.1.0-RC2)
+**Через Go на macOS и Linux** (Go 1.27.4 или новее). Укажите точный тег `v0.1.0-RC3`, включая регистр букв. [Релиз RC3](https://github.com/v0hmly/testy-mcp/releases/tag/v0.1.0-RC3)
 
 ```sh
-GOBIN="$HOME/.local/bin" go install github.com/v0hmly/testy-mcp/cmd/testy-mcp-server@v0.1.0-RC2
+GOBIN="$HOME/.local/bin" go install github.com/v0hmly/testy-mcp/cmd/testy-mcp-server@v0.1.0-RC3
 TESTY_BIN="$HOME/.local/bin/testy-mcp-server"
 ```
 
