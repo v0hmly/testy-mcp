@@ -30,7 +30,7 @@ func addPlans(server *mcp.Server, api *testy.Client) {
 		return nil, plans, err
 	})
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "get_test_plan_summary", Description: "Read current status counts for tests directly in one plan and a page of its failed tests. Counts cover all tests regardless of the requested page.",
+		Name: "get_test_plan_summary", Description: "Read current status counts for active tests directly in one plan and a page of its failed tests. Counts cover all active tests regardless of the requested page.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args planSummaryArgs) (*mcp.CallToolResult, testy.PlanSummary, error) {
 		summary, err := api.TestPlanSummary(ctx, args.PlanID, args.FailureStatus, args.Page, args.PageSize)

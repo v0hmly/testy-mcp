@@ -25,7 +25,7 @@ func TestExecutionFiltersTimelineAndOptions(t *testing.T) {
 			if r.URL.Query().Get("ordering") != "-created_at" {
 				t.Error("timeline ordering")
 			}
-			w.Write([]byte(`{"results":[{"id":10,"type":"comment","content":"note"},{"id":11,"type":"result","comment":"failed","steps_results":[{"id":1,"step":20,"status":2}]}],"pages":{"next":null}}`))
+			w.Write([]byte(`{"results":[{"id":10,"type":"comment","content":"note","user":{"id":9,"username":"alice"}},{"id":11,"type":"result","user":null,"test_run":{},"comment":"failed","steps_results":[{"id":1,"step":20,"status":2}]}],"pages":{"next":null}}`))
 		case "/api/v2/statuses/":
 			w.Write([]byte(`[{"id":1,"name":"Passed","type":1},{"id":2,"name":"Failed","type":1}]`))
 		case "/api/v2/custom-attributes/":
@@ -34,6 +34,7 @@ func TestExecutionFiltersTimelineAndOptions(t *testing.T) {
  {"id":2,"project":1,"name":"failure","applied_to":{"testresult":{"is_required":true,"suite_ids":[3],"status_specific":[2]}}},
  {"id":3,"project":1,"name":"other","applied_to":{"testresult":{"is_required":true,"suite_ids":[99]}}},
  {"id":4,"project":1,"name":"case","applied_to":{"testcase":{"is_required":true}}},
+ {"id":6,"project":1,"name":"inactive optional","applied_to":{"testresult":{"is_required":false,"is_active":false}}},
  {"id":5,"project":1,"name":"optional failure note","applied_to":{"testresult":{"is_required":false,"status_specific":[2]}}} ]`))
 		default:
 			t.Errorf("unexpected path %s", r.URL.Path)
@@ -49,6 +50,12 @@ func TestExecutionFiltersTimelineAndOptions(t *testing.T) {
 	timeline, err := c.GetTestTimeline(t.Context(), 8, nil, nil)
 	if err != nil || len(timeline.Results) != 2 || timeline.Results[0].Content != "note" || len(timeline.Results[1].Steps) != 1 {
 		t.Fatalf("timeline: %+v %v", timeline, err)
+	}
+	if comment := timeline.Results[0]; comment.User == nil || *comment.User != 9 || comment.Username != "alice" {
+		t.Fatalf("comment author: %+v", comment)
+	}
+	if result := timeline.Results[1]; result.User != nil || result.TestRun != nil {
+		t.Fatalf("unexpected result author or run: %+v", result)
 	}
 	opts, err := c.GetTestResultOptions(t.Context(), 8)
 	if err != nil || len(opts.Fields) != 3 {

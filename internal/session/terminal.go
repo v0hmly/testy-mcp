@@ -95,32 +95,46 @@ func terminalPrompt(ctx context.Context, fd int, prompts io.Writer, field string
 // A nonblocking read avoids waiting for another line if a terminal signal
 // discards queued input between Poll and Read.
 func readTerminalLine(ctx context.Context, fd int) (string, error) {
-	poll := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
 	var line [4096]byte
+	n, err := (passwordReader{ctx, fd}).Read(line[:])
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(string(line[:n]), "\n"), "\r"), nil
+}
+
+// Poll before every read, including when a pipe has only delivered a partial line.
+type passwordReader struct {
+	ctx context.Context
+	fd  int
+}
+
+func (r passwordReader) Read(p []byte) (int, error) {
+	poll := []unix.PollFd{{Fd: int32(r.fd), Events: unix.POLLIN}}
 	for {
-		if err := ctx.Err(); err != nil {
-			return "", err
+		if err := r.ctx.Err(); err != nil {
+			return 0, err
 		}
 		n, err := unix.Poll(poll, 50)
 		if errors.Is(err, unix.EINTR) {
 			continue
 		}
 		if err != nil {
-			return "", err
+			return 0, err
 		}
 		if n == 0 {
 			continue
 		}
-		n, err = unix.Read(fd, line[:])
+		n, err = unix.Read(r.fd, p)
 		if errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN) {
 			continue
 		}
 		if err != nil {
-			return "", err
+			return 0, err
 		}
 		if n == 0 {
-			return "", io.EOF
+			return 0, io.EOF
 		}
-		return strings.TrimSuffix(strings.TrimSuffix(string(line[:n]), "\n"), "\r"), nil
+		return n, nil
 	}
 }

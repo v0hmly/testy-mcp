@@ -10,6 +10,7 @@ import (
 )
 
 type TestPlan struct {
+	IsArchive bool   `json:"is_archive"`
 	ID        int    `json:"id"`
 	Name      string `json:"name"`
 	Project   int    `json:"project"`
@@ -102,7 +103,7 @@ func (c *Client) TestPlanSummary(ctx context.Context, id int, failureStatus stri
 	}
 	// The statistics endpoint includes descendants by default. The tests
 	// endpoint defaults to the selected plan only. Keep both scopes identical.
-	statsParams := url.Values{"root_only": {"true"}, "is_archive": {"true"}}
+	statsParams := url.Values{"root_only": {"true"}}
 	if err := c.request(ctx, http.MethodGet, path+"statistics/", statsParams, nil, &summary.ByStatus); err != nil {
 		return PlanSummary{}, err
 	}
@@ -130,7 +131,6 @@ func (c *Client) TestPlanSummary(ctx context.Context, id int, failureStatus stri
 		return summary, nil
 	}
 	params.Set("last_status", strings.Join(failedIDs, ","))
-	params.Set("is_archive", "true")
 	params.Set("ordering", "id")
 	var tests upstreamPage[FailedTest]
 	if err := c.request(ctx, http.MethodGet, path+"tests/", params, nil, &tests); err != nil {

@@ -19,6 +19,11 @@ func TestAddCasesUsesExplicitAdditiveEndpoint(t *testing.T) {
 			fmt.Fprint(w, `{"id":8,"project":7}`)
 		case "/api/v2/cases/42/":
 			fmt.Fprint(w, `{"id":42,"project":7,"is_archive":false}`)
+		case "/api/v2/testplans/8/tests/":
+			if r.URL.Query().Get("case") != "42" || r.URL.Query().Get("is_archive") != "true" {
+				t.Errorf("unexpected query %v", r.URL.Query())
+			}
+			fmt.Fprint(w, `{"results":[]}`)
 		case "/api/v2/cases/add-to-testplans/":
 			writes++
 			if r.Method != "POST" {
@@ -79,5 +84,68 @@ func TestCreatedPlanReadbackFailureIncludesID(t *testing.T) {
 	_, err := New(api.URL, "sample").CreateTestPlan(context.Background(), CreatePlanInput{ProjectID: 7, Name: "Plan", StartedAt: "2026-01-01T00:00:00Z", DueDate: "2026-01-02T00:00:00Z"})
 	if err == nil || !strings.Contains(err.Error(), "created plan 81") {
 		t.Fatalf("error=%v", err)
+	}
+}
+
+func TestArchiveChecksBeforeWrite(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		archivedPlan, child bool
+		want                string
+	}{
+		{"archived plan", true, false, "archived plan"},
+		{"archived parent", true, true, "archived plan"},
+		{"archived execution on second page", false, false, "archived execution"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "GET" {
+					t.Errorf("unexpected write: %s", r.URL)
+					w.WriteHeader(500)
+					return
+				}
+				switch r.URL.Path {
+				case "/api/v2/testplans/8/":
+					fmt.Fprintf(w, `{"id":8,"project":7,"is_archive":%t}`, tc.archivedPlan)
+				case "/api/v2/cases/42/", "/api/v2/cases/43/":
+					fmt.Fprintf(w, `{"id":%s,"project":7}`, strings.Split(r.URL.Path, "/")[4])
+				case "/api/v2/testplans/8/tests/":
+					switch r.URL.Query().Get("page") {
+					case "1":
+						fmt.Fprint(w, `{"results":[{"case":42}],"pages":{"next":2}}`)
+					case "2":
+						fmt.Fprint(w, `{"results":[{"case":43,"is_archive":true}]}`)
+					default:
+						t.Error("unexpected page")
+					}
+				default:
+					t.Errorf("unexpected request %s", r.URL)
+				}
+			}))
+			defer api.Close()
+			c := New(api.URL, "sample")
+			var err error
+			if tc.child {
+				parent := 8
+				_, err = c.CreateTestPlan(t.Context(), CreatePlanInput{ProjectID: 7, ParentID: &parent, Name: "Child", StartedAt: "2026-01-01T00:00:00Z", DueDate: "2026-01-02T00:00:00Z"})
+			} else {
+				_, err = c.AddCasesToPlan(t.Context(), AddCasesInput{PlanID: 8, CaseIDs: []int{42, 43}})
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %s", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestPlanDateValidationMessage(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `{"errors":["End date must be greater than start date.","sensitive detail"]}`)
+	}))
+	defer api.Close()
+	_, err := New(api.URL, "sample").CreateTestPlan(t.Context(), CreatePlanInput{ProjectID: 7, Name: "Plan", StartedAt: "2026-01-01T00:00:00Z", DueDate: "2026-01-02T00:00:00Z"})
+	if err == nil || !strings.Contains(err.Error(), "due_date must be after started_at") || strings.Contains(err.Error(), "sensitive detail") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }

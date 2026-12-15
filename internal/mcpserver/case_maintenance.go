@@ -18,15 +18,14 @@ func addCaseMaintenance(server *mcp.Server, api *testy.Client) {
 		r, e := api.GetCaseHistory(ctx, a.CaseID, a.Page, a.PageSize)
 		return nil, r, e
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "update_test_case", Description: "Update selected case fields, preserving omitted fields, labels, attachments and existing step IDs. Attributes merge by name. Use step_edits to change listed existing step IDs while preserving other steps and order. steps replaces the entire ordered procedure; include existing IDs to retain them and omit step fields to preserve their values. expected_version checks the current version before writing, but TestY 2.2.1 provides no atomic concurrent-write protection; avoid simultaneous edits.", InputSchema: rawJSONSchema[testy.UpdateCaseInput](), OutputSchema: rawJSONSchema[testy.Case]()}, func(ctx context.Context, req *mcp.CallToolRequest, a testy.UpdateCaseInput) (*mcp.CallToolResult, testy.Case, error) {
+	addJSONTool(server, &mcp.Tool{Name: "update_test_case", Description: "Update selected case fields, preserving omitted fields, labels, attachments and existing step IDs. Attributes merge by name. Use step_edits to change listed existing step IDs while preserving other steps and order. steps replaces the entire ordered procedure; include existing IDs to retain them and omit step fields to preserve their values. expected_version checks the current version before writing, but TestY 2.2.1 provides no atomic concurrent-write protection; avoid simultaneous edits.", InputSchema: rawJSONSchema[testy.UpdateCaseInput]()}, func(ctx context.Context, req *mcp.CallToolRequest, a testy.UpdateCaseInput) (testy.Case, error) {
 		var original struct {
 			Attributes map[string]json.RawMessage `json:"attributes"`
 		}
 		if err := json.Unmarshal(req.Params.Arguments, &original); err != nil {
-			return nil, testy.Case{}, err
+			return testy.Case{}, err
 		}
 		a.Attributes = original.Attributes
-		r, e := api.UpdateCase(ctx, a)
-		return nil, r, e
+		return api.UpdateCase(ctx, a)
 	})
 }

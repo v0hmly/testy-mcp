@@ -42,19 +42,20 @@ type Step struct {
 }
 
 type Case struct {
-	ID         int                        `json:"id"`
-	Name       string                     `json:"name"`
-	ProjectID  int                        `json:"project"`
-	SuiteID    int                        `json:"suite"`
-	Setup      string                     `json:"setup"`
-	Teardown   string                     `json:"teardown"`
-	IsSteps    bool                       `json:"is_steps"`
-	Scenario   string                     `json:"scenario"`
-	Expected   string                     `json:"expected"`
-	Steps      []Step                     `json:"steps"`
-	Version    int                        `json:"current_version"`
-	Attributes map[string]json.RawMessage `json:"attributes"`
-	Labels     []CaseLabel                `json:"labels"`
+	Description string                     `json:"description"`
+	ID          int                        `json:"id"`
+	Name        string                     `json:"name"`
+	ProjectID   int                        `json:"project"`
+	SuiteID     int                        `json:"suite"`
+	Setup       string                     `json:"setup"`
+	Teardown    string                     `json:"teardown"`
+	IsSteps     bool                       `json:"is_steps"`
+	Scenario    string                     `json:"scenario"`
+	Expected    string                     `json:"expected"`
+	Steps       []Step                     `json:"steps"`
+	Version     int                        `json:"current_version"`
+	Attributes  map[string]json.RawMessage `json:"attributes"`
+	Labels      []CaseLabel                `json:"labels"`
 }
 
 func (c *Client) GetCase(ctx context.Context, id int, version ...*int) (Case, error) {
@@ -187,6 +188,9 @@ func apiError(resp *http.Response) error {
 			var messages []string
 			_ = json.Unmarshal(fields[field], &messages)
 			for _, msg := range messages {
+				if msg == "End date must be greater than start date." {
+					keys = append(keys, "due_date must be after started_at")
+				}
 				// TestY reports its required custom field names under a generic error key.
 				for _, prefix := range []string{"Missing following required attributes:", "Found empty required attributes:"} {
 					if names, ok := strings.CutPrefix(msg, prefix); ok {

@@ -122,15 +122,20 @@ type ResultStep struct {
 	SortOrder int    `json:"sort_order"`
 }
 type TimelineEntry struct {
-	ID         int                        `json:"id"`
-	Type       string                     `json:"type"`
-	CreatedAt  string                     `json:"created_at"`
-	Comment    string                     `json:"comment,omitempty"`
-	Content    string                     `json:"content,omitempty"`
-	Status     *int                       `json:"status,omitempty"`
-	StatusText string                     `json:"status_text,omitempty"`
-	Steps      []ResultStep               `json:"steps_results,omitempty"`
-	Attributes map[string]json.RawMessage `json:"attributes,omitempty"`
+	User            *int                       `json:"user,omitempty"`
+	Username        string                     `json:"username,omitempty"`
+	TestRun         *ExecutionRun              `json:"test_run,omitempty"`
+	ExecutionTime   *int                       `json:"execution_time,omitempty"`
+	TestCaseVersion *int                       `json:"test_case_version,omitempty"`
+	ID              int                        `json:"id"`
+	Type            string                     `json:"type"`
+	CreatedAt       string                     `json:"created_at"`
+	Comment         string                     `json:"comment,omitempty"`
+	Content         string                     `json:"content,omitempty"`
+	Status          *int                       `json:"status,omitempty"`
+	StatusText      string                     `json:"status_text,omitempty"`
+	Steps           []ResultStep               `json:"steps_results,omitempty"`
+	Attributes      map[string]json.RawMessage `json:"attributes,omitempty"`
 }
 type TestTimeline struct {
 	Runs     []ExecutionRun  `json:"test_runs"`
@@ -151,19 +156,44 @@ func (c *Client) GetTestTimeline(ctx context.Context, id int, page, size *int) (
 		return TestTimeline{}, err
 	}
 	q.Set("ordering", "-created_at")
-	var data upstreamPage[TimelineEntry]
+	// Result authors are IDs, while comments embed a user object.
+	var data upstreamPage[struct {
+		TimelineEntry
+		Author json.RawMessage `json:"user"`
+	}]
 	if err := c.request(ctx, http.MethodGet, "tests/"+strconv.Itoa(id)+"/results-union/", q, nil, &data); err != nil {
 		return TestTimeline{}, err
 	}
 	if data.Results == nil {
 		return TestTimeline{}, errors.New("invalid TestY timeline")
 	}
-	for _, r := range data.Results {
+	entries := make([]TimelineEntry, len(data.Results))
+	for i, row := range data.Results {
+		r := row.TimelineEntry
+		if len(row.Author) > 0 {
+			if row.Author[0] == '{' {
+				var user struct {
+					ID       *int
+					Username string
+				}
+				if err := json.Unmarshal(row.Author, &user); err != nil {
+					return TestTimeline{}, errors.New("invalid comment author")
+				}
+				r.User, r.Username = user.ID, user.Username
+			} else if err := json.Unmarshal(row.Author, &r.User); err != nil {
+				return TestTimeline{}, errors.New("invalid result author")
+			}
+		}
+		// TestY returns {} when no run is attached.
+		if r.TestRun != nil && r.TestRun.ID == 0 {
+			r.TestRun = nil
+		}
 		if r.ID <= 0 || (r.Type != "result" && r.Type != "comment") {
 			return TestTimeline{}, errors.New("invalid TestY timeline entry")
 		}
+		entries[i] = r
 	}
-	return TestTimeline{Runs: test.Runs, Results: data.Results, NextPage: data.Pages.Next}, nil
+	return TestTimeline{Runs: test.Runs, Results: entries, NextPage: data.Pages.Next}, nil
 }
 
 type ResultStatus struct {
@@ -221,9 +251,10 @@ func (c *Client) GetTestResultOptions(ctx context.Context, id int) (ResultOption
 	if out.Statuses == nil || attrs == nil {
 		return ResultOptions{}, errors.New("invalid TestY result options")
 	}
+	// TestY 2.2.1 enforces required fields even when their UI flag is inactive.
 	for _, a := range attrs {
 		r := a.AppliedTo.Result
-		if a.Deleted || r == nil || (r.Active != nil && !*r.Active) || (len(r.Suites) > 0 && !slices.Contains(r.Suites, t.SuiteID)) {
+		if a.Deleted || r == nil || (!r.Required && r.Active != nil && !*r.Active) || (len(r.Suites) > 0 && !slices.Contains(r.Suites, t.SuiteID)) {
 			continue
 		}
 		if a.ID <= 0 || a.Project != t.Project {

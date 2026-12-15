@@ -44,7 +44,7 @@ func testExecutions(t *testing.T, f *fixture, s *mcp.ClientSession, project, use
 	status := opts.Statuses[0].ID
 
 	const attribute = "execution evidence"
-	f.create(t, "custom-attributes", object{"project": project, "name": attribute, "type": 2, "applied_to": object{"testresult": object{"is_required": true, "suite_ids": []int{suite}, "status_specific": []int{status}}}})
+	f.create(t, "custom-attributes", object{"project": project, "name": attribute, "type": 2, "applied_to": object{"testresult": object{"is_required": true, "is_active": false, "suite_ids": []int{suite}, "status_specific": []int{status}}}})
 	call(t, s, "get_test_result_options", object{"test_id": id}, &opts)
 	found := false
 	for _, field := range opts.Fields {
@@ -95,6 +95,10 @@ func testExecutions(t *testing.T, f *fixture, s *mcp.ClientSession, project, use
 	call(t, s, "get_test_timeline", object{"test_id": id, "page_size": 1, "page": *timeline.NextPage}, &timeline)
 	if len(timeline.Results) != 1 || timeline.Results[0].ID != result.ID || timeline.Results[0].Comment != "Execution result comment" || len(timeline.Results[0].Steps) != 1 || timeline.NextPage != nil {
 		t.Fatal("expected submitted result on second page")
+	}
+	entry := timeline.Results[0]
+	if entry.User == nil || *entry.User != user || entry.TestRun == nil || entry.TestRun.ID != run || entry.ExecutionTime == nil || *entry.ExecutionTime != 12 || entry.TestCaseVersion == nil || *entry.TestCaseVersion != procedure.Version {
+		t.Fatalf("incomplete timeline result: %+v", entry)
 	}
 	call(t, s, "list_plan_tests", object{"plan_id": plans[0].ID, "status_id": status}, &tests)
 	if len(tests.Results) != 1 || tests.Results[0].LastStatus == nil || *tests.Results[0].LastStatus != status {

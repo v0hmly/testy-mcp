@@ -22,7 +22,7 @@ func addPreparation(server *mcp.Server, api *testy.Client) {
 		result, err := api.CreateTestPlan(ctx, args)
 		return nil, result, err
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "add_cases_to_plan", Description: "Add explicit cases as executions in a test plan. Preserves existing executions and results. Repeated additions do not duplicate cases.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true}}, func(ctx context.Context, _ *mcp.CallToolRequest, args testy.AddCasesInput) (*mcp.CallToolResult, testy.AddedCases, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "add_cases_to_plan", Description: "Add explicit cases as executions in an active test plan. Preserves existing executions and results. Repeated additions do not duplicate cases.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true}}, func(ctx context.Context, _ *mcp.CallToolRequest, args testy.AddCasesInput) (*mcp.CallToolResult, testy.AddedCases, error) {
 		result, err := api.AddCasesToPlan(ctx, args)
 		return nil, result, err
 	})

@@ -9,7 +9,7 @@ import (
 )
 
 func addExecutions(server *mcp.Server, api *testy.Client) {
-	mcp.AddTool(server, &mcp.Tool{Name: "list_plan_tests", Description: "List executions directly in a test plan, with optional status, untested, assignee_id or assigned_to_me filters and pagination.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(ctx context.Context, _ *mcp.CallToolRequest, a testy.ListPlanTestsInput) (*mcp.CallToolResult, testy.PlanTests, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "list_plan_tests", Description: "List active executions directly in a test plan, with optional status, untested, assignee_id or assigned_to_me filters and pagination.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(ctx context.Context, _ *mcp.CallToolRequest, a testy.ListPlanTestsInput) (*mcp.CallToolResult, testy.PlanTests, error) {
 		r, e := api.ListPlanTests(ctx, a)
 		return nil, r, e
 	})
@@ -18,9 +18,8 @@ func addExecutions(server *mcp.Server, api *testy.Client) {
 		Page     *int `json:"page,omitempty"`
 		PageSize *int `json:"page_size,omitempty"`
 	}
-	mcp.AddTool(server, &mcp.Tool{Name: "get_test_timeline", Description: "Read a page of an execution's results and standalone comments, newest first, including result comments, attributes and step results.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}, OutputSchema: rawJSONSchema[testy.TestTimeline]()}, func(ctx context.Context, _ *mcp.CallToolRequest, a timelineArgs) (*mcp.CallToolResult, testy.TestTimeline, error) {
-		r, e := api.GetTestTimeline(ctx, a.TestID, a.Page, a.PageSize)
-		return nil, r, e
+	addJSONTool(server, &mcp.Tool{Name: "get_test_timeline", Description: "Read a page of an execution's results and standalone comments, newest first, including result comments, attributes and step results.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(ctx context.Context, _ *mcp.CallToolRequest, a timelineArgs) (testy.TestTimeline, error) {
+		return api.GetTestTimeline(ctx, a.TestID, a.Page, a.PageSize)
 	})
 	type optionsArgs struct {
 		TestID int `json:"test_id"`

@@ -45,11 +45,11 @@ func testCaseMaintenance(t *testing.T, f *fixture, s *mcp.ClientSession, project
 		}
 	}
 	var old struct {
-		Name    string
-		Version int `json:"current_version"`
+		Name, Description string
+		Version           int `json:"current_version"`
 	}
 	call(t, s, "get_test_case", object{"case_id": id, "version": version}, &old)
-	if old.Name != "Maintenance original" || old.Version != version {
+	if old.Description != "keep description" || old.Name != "Maintenance original" || old.Version != version {
 		t.Fatal("version read did not retrieve original")
 	}
 	var history struct {
@@ -102,7 +102,14 @@ func testCaseMaintenance(t *testing.T, f *fixture, s *mcp.ClientSession, project
 	if !reflect.DeepEqual(edited, read()) {
 		t.Fatal("rejected step edit changed case")
 	}
-	call(t, s, "update_test_case", object{"case_id": id, "attributes": object{"extra": "new"}, "steps": []object{{"id": steps[1].ID, "scenario": "Do second revised"}, {"id": steps[0].ID}}}, &result)
+	call(t, s, "update_test_case", object{"case_id": id, "description": "Updated description", "attributes": object{"extra": "new"}, "steps": []object{{"id": steps[1].ID, "scenario": "Do second revised"}, {"id": steps[0].ID}}}, &result)
+	if result["description"] != "Updated description" {
+		t.Fatal("missing updated description")
+	}
+	r, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: "get_test_case", Arguments: object{"case_id": id}})
+	if err != nil || r.IsError || !bytes.Contains([]byte(toolText(r)), []byte("9007199254740993")) || !bytes.Contains([]byte(toolText(r)), []byte("Updated description")) {
+		t.Fatal("description or exact integer lost in MCP response")
+	}
 	final := read()
 	var reordered []savedStep
 	decodeMaintenanceField(t, final, "steps", &reordered)

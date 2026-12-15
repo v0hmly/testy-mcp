@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,7 +17,7 @@ type CreatePlanInput struct {
 	ProjectID   int                        `json:"project_id"`
 	Name        string                     `json:"name"`
 	StartedAt   string                     `json:"started_at" jsonschema:"RFC3339 start date and time"`
-	DueDate     string                     `json:"due_date" jsonschema:"RFC3339 due date and time, at or after started_at"`
+	DueDate     string                     `json:"due_date" jsonschema:"RFC3339 due date and time, strictly after started_at"`
 	ParentID    *int                       `json:"parent_id,omitempty"`
 	Description string                     `json:"description,omitempty"`
 	Attributes  map[string]json.RawMessage `json:"attributes,omitempty"`
@@ -27,13 +29,16 @@ func (c *Client) CreateTestPlan(ctx context.Context, in CreatePlanInput) (TestPl
 	}
 	start, e1 := time.Parse(time.RFC3339, in.StartedAt)
 	end, e2 := time.Parse(time.RFC3339, in.DueDate)
-	if e1 != nil || e2 != nil || end.Before(start) {
-		return TestPlan{}, errors.New("started_at and due_date must be RFC3339 timestamps with due_date at or after started_at")
+	if e1 != nil || e2 != nil || !end.After(start) {
+		return TestPlan{}, errors.New("started_at and due_date must be RFC3339 timestamps with due_date strictly after started_at")
 	}
 	if in.ParentID != nil {
 		parent, err := c.getPlan(ctx, *in.ParentID)
 		if err != nil {
 			return TestPlan{}, err
+		}
+		if parent.IsArchive {
+			return TestPlan{}, errors.New("cannot create a child of an archived plan")
 		}
 		if parent.Project != in.ProjectID {
 			return TestPlan{}, errors.New("parent plan belongs to another project")
@@ -93,6 +98,9 @@ func (c *Client) AddCasesToPlan(ctx context.Context, in AddCasesInput) (AddedCas
 	if err != nil {
 		return AddedCases{}, err
 	}
+	if plan.IsArchive {
+		return AddedCases{}, errors.New("cannot add cases to an archived plan")
+	}
 	for _, id := range ids {
 		var item struct {
 			ID, Project int
@@ -105,11 +113,51 @@ func (c *Client) AddCasesToPlan(ctx context.Context, in AddCasesInput) (AddedCas
 			return AddedCases{}, errors.New("all case_ids must identify active cases in the plan project")
 		}
 	}
+	// TestY silently ignores repeated additions even if the existing
+	// execution is archived. Check the selection before changing membership.
+	for batch := range slices.Chunk(ids, 100) {
+		if err := c.checkArchivedExecutions(ctx, plan.ID, batch); err != nil {
+			return AddedCases{}, err
+		}
+	}
 	body := map[string]any{"project": plan.Project, "current_suite": nil, "included_cases": ids, "test_plans": []int{in.PlanID}}
 	if err := c.requestStatus(ctx, http.MethodPost, "cases/add-to-testplans/", nil, body, nil, http.StatusNoContent); err != nil {
 		return AddedCases{}, err
 	}
 	return AddedCases{PlanID: in.PlanID, CaseIDs: ids}, nil
+}
+
+func (c *Client) checkArchivedExecutions(ctx context.Context, planID int, batch []int) error {
+	values := make([]string, len(batch))
+	for i, id := range batch {
+		values[i] = strconv.Itoa(id)
+	}
+	q := url.Values{"case": {strings.Join(values, ",")}, "is_archive": {"true"}, "page_size": {"100"}}
+	q.Set("ordering", "id")
+	for page := 1; ; page++ {
+		q.Set("page", strconv.Itoa(page))
+		var tests upstreamPage[struct {
+			CaseID   int  `json:"case"`
+			Archived bool `json:"is_archive"`
+		}]
+		if err := c.request(ctx, http.MethodGet, "testplans/"+strconv.Itoa(planID)+"/tests/", q, nil, &tests); err != nil {
+			return err
+		}
+		if tests.Results == nil {
+			return errors.New("cannot verify existing plan executions")
+		}
+		for _, test := range tests.Results {
+			if test.Archived && slices.Contains(batch, test.CaseID) {
+				return fmt.Errorf("case %d already has an archived execution in this plan; restore it in TestY before adding", test.CaseID)
+			}
+		}
+		if tests.Pages.Next == nil {
+			return nil
+		}
+		if *tests.Pages.Next != page+1 || len(tests.Results) == 0 {
+			return errors.New("invalid execution pagination")
+		}
+	}
 }
 
 type Label struct {

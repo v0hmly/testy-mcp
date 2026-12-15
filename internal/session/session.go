@@ -276,7 +276,10 @@ func readCredentials(ctx context.Context, args []string, stdin *os.File, prompts
 		return "", "", errors.New("--password-stdin requires --username")
 	}
 	if *passwordStdin {
-		password, err = readLine(bufio.NewReaderSize(stdin, 64*1024))
+		password, err = readLine(bufio.NewReaderSize(passwordReader{ctx, int(stdin.Fd())}, 64*1024))
+		if ctx.Err() != nil {
+			return "", "", ctx.Err()
+		}
 	} else {
 		username, password, err = readTerminalCredentials(ctx, int(stdin.Fd()), prompts, username)
 		if err != nil {

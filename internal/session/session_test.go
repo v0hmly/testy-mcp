@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/zalando/go-keyring"
 )
@@ -182,5 +183,36 @@ func TestInitPreservesEncodedPathSeparator(t *testing.T) {
 	}
 	if stored.BaseURL != "https://example.test/test%2F" {
 		t.Fatalf("unexpected normalized base URL %q", stored.BaseURL)
+	}
+}
+
+func TestPasswordStdinCancellation(t *testing.T) {
+	for _, tc := range []struct{ name, partial string }{{"empty", ""}, {"partial", "incomplete"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			defer w.Close()
+			if _, err := io.WriteString(w, tc.partial); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+			defer cancel()
+			done := make(chan error, 1)
+			go func() {
+				_, _, err := readCredentials(ctx, []string{"--username", "fixture", "--password-stdin"}, r, io.Discard)
+				done <- err
+			}()
+			select {
+			case err := <-done:
+				if err != context.DeadlineExceeded {
+					t.Fatalf("expected deadline, got %v", err)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("password reader blocked after cancellation")
+			}
+		})
 	}
 }
