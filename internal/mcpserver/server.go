@@ -2,6 +2,10 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
+	"reflect"
+
+	"github.com/google/jsonschema-go/jsonschema"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/v0hmly/testy-mcp/internal/testy"
@@ -17,7 +21,7 @@ func New(api *testy.Client) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "get_test_case", Description: "Read a TestY case, including its text scenario or ordered steps.",
 		Annotations:  &mcp.ToolAnnotations{ReadOnlyHint: true},
-		OutputSchema: caseOutputSchema(),
+		OutputSchema: rawJSONSchema[testy.Case](),
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args getCaseArgs) (*mcp.CallToolResult, testy.Case, error) {
 		result, err := api.GetCase(ctx, args.CaseID, args.Version)
 		return nil, result, err
@@ -27,5 +31,17 @@ func New(api *testy.Client) *mcp.Server {
 	addNavigation(server, api)
 	addCaseMaintenance(server, api)
 	addPlans(server, api)
+	addExecutions(server, api)
+	addPreparation(server, api)
+	addBulkResults(server, api)
 	return server
+}
+
+// Custom field values may contain any JSON, including large integer literals.
+func rawJSONSchema[T any]() *jsonschema.Schema {
+	s, err := jsonschema.For[T](&jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonschema.Schema{reflect.TypeFor[json.RawMessage](): {}}})
+	if err != nil {
+		panic(err)
+	}
+	return s
 }

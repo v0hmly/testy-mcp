@@ -217,7 +217,10 @@ func (f *fixture) checkSchema(t *testing.T) {
 		{"/api/v2/cases/", "get"}, {"/api/v2/cases/", "post"}, {"/api/v2/projects/", "get"},
 		{"/api/v2/suites/{id}/", "get"}, {"/api/v2/suites/", "get"}, {"/api/v2/custom-attributes/", "get"},
 		{"/api/v2/testplans/", "get"}, {"/api/v2/testplans/{id}/", "get"}, {"/api/v2/testplans/{id}/tests/", "get"},
-		{"/api/v2/testplans/{id}/statistics/", "get"},
+		{"/api/v2/testplans/{id}/statistics/", "get"}, {"/api/v2/testplans/", "post"},
+		{"/api/v2/labels/", "get"}, {"/api/v2/cases/add-to-testplans/", "post"},
+		{"/api/v2/tests/{id}/", "get"}, {"/api/v2/tests/{id}/results-union/", "get"},
+		{"/api/v2/statuses/", "get"}, {"/api/v2/results/", "post"}, {"/api/v2/users/me/", "get"},
 	} {
 		path := strings.TrimPrefix(op.path, strings.TrimSuffix(schema.BasePath, "/"))
 		if len(schema.Paths[path][op.method]) == 0 {

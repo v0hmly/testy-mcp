@@ -30,7 +30,7 @@ if ! jq -e --arg test "$test_name" '
     .go_test_exit == 0 and .package_pass and .expected_test_pass and .skipped == 0 and .failed == 0 and
     ((["read_known_steps", "interactive_login", "search_within_a_project", "create_text_and_step_cases/text_case",
        "create_text_and_step_cases/step_case_and_required_suite_attribute", "session_and_project_permissions",
-       "navigation_and_fields", "case_maintenance", "plans_and_results"]
+       "navigation_and_fields", "case_maintenance", "plans_and_results", "prepare_regression_plan", "execute_plan_tests", "publish_CI_results"]
        | map($test + "/" + .)) - .passed_scenarios | length == 0)
 ' /reports/test-summary.json >/dev/null; then
     echo "Expected a passing TestTestYOverStdio and package result, with no skipped tests." >&2

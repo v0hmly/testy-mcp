@@ -33,7 +33,8 @@ func TestTestYOverStdio(t *testing.T) {
 	}
 	for _, name := range []string{"get_test_case", "search_test_cases", "create_test_case",
 		"list_projects", "list_suites", "get_case_fields", "get_test_case_history", "update_test_case",
-		"list_test_plans", "get_test_plan_summary"} {
+		"list_test_plans", "get_test_plan_summary", "list_plan_tests", "get_test_timeline", "get_test_result_options",
+		"submit_test_result", "create_test_plan", "add_cases_to_plan", "list_labels", "submit_test_results_bulk"} {
 		if !names[name] {
 			t.Fatalf("missing %s in tools/list", name)
 		}
@@ -65,4 +66,7 @@ func TestTestYOverStdio(t *testing.T) {
 	t.Run("navigation and fields", func(t *testing.T) { testNavigation(t, f, s, project, suite, id) })
 	t.Run("case maintenance", func(t *testing.T) { testCaseMaintenance(t, f, s, project, suite, id) })
 	t.Run("plans and results", func(t *testing.T) { testPlans(t, f, s, project, suite, id) })
+	t.Run("prepare regression plan", func(t *testing.T) { testPreparation(t, f, s, project, suite, id) })
+	t.Run("execute plan tests", func(t *testing.T) { testExecutions(t, f, s, project, user) })
+	t.Run("publish CI results", func(t *testing.T) { testBulkResults(t, f, s, project, id, dir) })
 }

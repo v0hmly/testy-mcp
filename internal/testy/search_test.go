@@ -72,3 +72,33 @@ func TestSearchCasesDefaultsAndReturnsEmptyList(t *testing.T) {
 		t.Fatalf("result = %+v, error = %v", result, err)
 	}
 }
+
+func TestSearchExclusionsRepaginateWithoutChangingAnyLabelSemantics(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("labels") != "7,8" || q.Has("not_labels") || q.Get("project") != "3" {
+			t.Errorf("unexpected filter composition: %v", q)
+		}
+		switch q.Get("page") {
+		case "1":
+			fmt.Fprint(w, `{"pages":{"next":2},"results":[{"id":1,"suite":{"id":9},"labels":[{"id":10}]},{"id":2,"suite":{"id":9},"labels":[{"id":7}]},{"id":3,"suite":{"id":9},"labels":[{"id":11}]}]}`)
+		case "2":
+			fmt.Fprint(w, `{"pages":{"next":null},"results":[{"id":4,"suite":{"id":9},"labels":[{"id":8}]}]}`)
+		default:
+			t.Errorf("unexpected page %s", q.Get("page"))
+		}
+	}))
+	defer api.Close()
+	size, page := 1, 1
+	client := New(api.URL, "sample")
+	filters := CaseFilters{LabelIDs: []int{7, 8}, ExcludeLabelIDs: []int{10, 11}}
+	first, err := client.SearchCasesFiltered(context.Background(), 3, "", &page, &size, nil, filters)
+	if err != nil || len(first.Results) != 1 || first.Results[0].ID != 2 || first.NextPage == nil || *first.NextPage != 2 {
+		t.Fatalf("first=%+v err=%v", first, err)
+	}
+	page = 2
+	second, err := client.SearchCasesFiltered(context.Background(), 3, "", &page, &size, nil, filters)
+	if err != nil || len(second.Results) != 1 || second.Results[0].ID != 4 || second.NextPage != nil {
+		t.Fatalf("second=%+v err=%v", second, err)
+	}
+}

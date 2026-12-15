@@ -50,6 +50,20 @@ func (c *Client) ListTestPlans(ctx context.Context, project int, query string, p
 	return PlanList{Results: data.Results, NextPage: data.Pages.Next}, nil
 }
 
+func (c *Client) getPlan(ctx context.Context, id int) (TestPlan, error) {
+	if id <= 0 {
+		return TestPlan{}, errors.New("plan_id must be positive")
+	}
+	var plan TestPlan
+	if err := c.request(ctx, http.MethodGet, "testplans/"+strconv.Itoa(id)+"/", nil, nil, &plan); err != nil {
+		return TestPlan{}, err
+	}
+	if plan.ID != id || plan.Project <= 0 {
+		return TestPlan{}, errors.New("TestY returned invalid plan identifiers")
+	}
+	return plan, nil
+}
+
 type StatusCount struct {
 	ID    *int   `json:"id"`
 	Label string `json:"label"`
@@ -82,11 +96,9 @@ func (c *Client) TestPlanSummary(ctx context.Context, id int, failureStatus stri
 	}
 	path := "testplans/" + strconv.Itoa(id) + "/"
 	summary := PlanSummary{Failed: []FailedTest{}}
-	if err := c.request(ctx, http.MethodGet, path, nil, nil, &summary.Plan); err != nil {
+	summary.Plan, err = c.getPlan(ctx, id)
+	if err != nil {
 		return PlanSummary{}, err
-	}
-	if summary.Plan.ID != id || summary.Plan.Project <= 0 {
-		return PlanSummary{}, errors.New("TestY returned an invalid plan")
 	}
 	// The statistics endpoint includes descendants by default. The tests
 	// endpoint defaults to the selected plan only. Keep both scopes identical.

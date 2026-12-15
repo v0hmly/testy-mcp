@@ -358,3 +358,15 @@ func validToken(token string) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r)
 	}) == -1
 }
+
+// ResultReceiptDir locates the durable CI submission claims for this profile.
+func ResultReceiptDir() (string, error) {
+	if dir := os.Getenv("TESTY_RECEIPT_DIR"); dir != "" {
+		return filepath.Abs(dir)
+	}
+	dir, err := configDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "result-receipts"), nil
+}
